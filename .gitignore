@@ -147,7 +147,12 @@ docs/workflows/
 .opencode/opencode.json
 .seren/
 .seren/
-.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/zhongshengjie-*/
+/.agents/skills/zhongshengjie-*/*
+!/.agents/skills/zhongshengjie-*/SKILL.md
 .project_memory/
 
 # 迁移临时文件

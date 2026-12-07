@@ -678,7 +678,7 @@ class HybridSyncManager:
         rebuild: bool = True,
     ) -> int:
         """
-        直接从 technique_all.json 同步 138,968 条批量提炼技法到 writing_techniques_v2。
+        直接从 technique_all.json 同步 批量提炼技法到 writing_techniques_batch_v1。
 
         JSON 字段：technique_name, dimension, description, keywords,
                    example_count, examples, source_novels, _novel_id
@@ -748,7 +748,7 @@ class HybridSyncManager:
             # 组合嵌入文本：技法名 + 描述 + 第一条示例（截断）
             texts = []
             for t in batch:
-                parts = [t["technique_name"]]
+                parts = [t.get("technique_name") or ""]
                 if t.get("description"):
                     parts.append(t["description"])
                 if t.get("examples") and t["examples"]:
@@ -788,11 +788,11 @@ class HybridSyncManager:
                         ),
                     },
                     payload={
-                        "name": tech["technique_name"],
+                        "name": tech.get("technique_name") or "",
                         "dimension": dimension,
                         "writer": writer,
                         "source_file": str(source_file),
-                        "source_title": tech["technique_name"],
+                        "source_title": tech.get("technique_name") or "",
                         "content": full_content,
                         "word_count": len(full_content),
                         "keywords": tech.get("keywords", []),

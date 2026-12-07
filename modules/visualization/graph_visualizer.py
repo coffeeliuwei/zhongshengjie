@@ -28,11 +28,14 @@ try:
     _project_root = Path(__file__).parent.parent.parent
     if str(_project_root) not in sys.path:
         sys.path.insert(0, str(_project_root))
-    from core.config_loader import get_project_root, get_qdrant_url
+    from core.config_loader import get_collection_name, get_project_root, get_qdrant_url
 except ImportError:
     import os
 
     # 兼容独立运行场景
+    def get_collection_name(name):
+        return f"{name}_v2"
+
     def get_project_root():
         return Path.cwd()
 
@@ -218,7 +221,7 @@ class GraphVisualizer:
         # 读取实体
         print("读取: novel_settings collection...")
         points = client.scroll(
-            collection_name="novel_settings",
+            collection_name=get_collection_name("novel_settings"),
             limit=1000,
             with_payload=True,
             with_vectors=False,
@@ -301,7 +304,7 @@ class GraphVisualizer:
 
         print("读取: writing_techniques collection...")
         points = client.scroll(
-            collection_name="writing_techniques", limit=2000, with_payload=True
+            collection_name=get_collection_name("writing_techniques"), limit=2000, with_payload=True
         )[0]
 
         # 维度名称映射

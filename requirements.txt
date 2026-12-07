@@ -50,3 +50,7 @@ PyYAML>=6.0
 requests>=2.31.0
 beautifulsoup4>=4.12.2
 lxml>=4.9.0
+
+# 云端审核评委 SDK
+openai
+anthropic

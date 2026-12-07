@@ -14,7 +14,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 
 # 导入统一配置
 try:
-    from core.config_loader import get_qdrant_url
+    from core.config_loader import get_config, get_qdrant_url
     HAS_CONFIG_LOADER = True
 except ImportError:
     HAS_CONFIG_LOADER = False
@@ -223,10 +223,11 @@ class DatabaseConnectionManager:
         """
         if self._embedder is None:
             try:
+                from core.config_loader import get_device, get_model_path
                 from sentence_transformers import SentenceTransformer
 
                 self._embedder = SentenceTransformer(
-                    "paraphrase-multilingual-MiniLM-L12-v2"
+                    get_model_path() or "BAAI/bge-m3", device=get_device(verbose=False)
                 )
             except ImportError:
                 pass
@@ -440,17 +441,21 @@ class DatabaseConnectionManager:
                     ]
                     filter_obj = Filter(must=conditions)
 
-                results = self._client.search(
-                    collection_name=collection,
-                    query_vector=query_vector,
-                    filter=filter_obj,
+                names = get_config().get("database", {}).get("collections", {}) if HAS_CONFIG_LOADER else {}
+                name = names.get(collection, collection)
+                vectors = self._client.get_collection(name).config.params.vectors
+                results = self._client.query_points(
+                    collection_name=name,
+                    query=query_vector,
+                    using="dense" if isinstance(vectors, dict) and "dense" in vectors else None,
+                    query_filter=filter_obj,
                     limit=top_k,
                     with_payload=True,
                 )
 
                 return [
                     {"id": str(r.id), "score": r.score, "payload": r.payload}
-                    for r in results
+                    for r in results.points
                 ]
             except Exception:
                 pass

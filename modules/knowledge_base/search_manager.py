@@ -105,14 +105,12 @@ class SearchManager:
     def _load_model(self):
         """懒加载嵌入模型"""
         if self._model is None:
-            try:
-                from sentence_transformers import SentenceTransformer
+            from core.config_loader import get_device, get_model_path
+            from sentence_transformers import SentenceTransformer
 
-                self._model = SentenceTransformer(
-                    "paraphrase-multilingual-MiniLM-L12-v2"
-                )
-            except ImportError:
-                pass
+            self._model = SentenceTransformer(
+                get_model_path() or "BAAI/bge-m3", device=get_device(verbose=False)
+            )
         return self._model
 
     def _get_embedding(self, text: str) -> List[float]:
@@ -160,6 +158,7 @@ class SearchManager:
             results = client.query_points(
                 collection_name=self.NOVEL_COLLECTION,
                 query=query_vector,
+                using="dense",
                 query_filter=query_filter,
                 limit=top_k,
                 with_payload=True,
@@ -308,6 +307,7 @@ class SearchManager:
             results = client.query_points(
                 collection_name=self.TECHNIQUE_COLLECTION,
                 query=query_vector,
+                using="dense",
                 query_filter=query_filter,
                 limit=top_k,
                 score_threshold=min_score,
@@ -430,6 +430,7 @@ class SearchManager:
             results = client.query_points(
                 collection_name=self.CASE_COLLECTION,
                 query=query_vector,
+                using="dense",
                 query_filter=query_filter,
                 limit=top_k * 2,
                 score_threshold=min_score,
@@ -652,6 +653,7 @@ class SearchManager:
             results = client.query_points(
                 collection_name=self.CASE_COLLECTION,
                 query=query_vector,
+                using="dense",
                 query_filter=query_filter,
                 limit=top_k,
                 score_threshold=min_score,

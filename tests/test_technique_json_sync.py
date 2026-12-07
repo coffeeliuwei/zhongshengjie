@@ -34,10 +34,10 @@ def mock_manager():
     mock_client.get_collections.return_value.collections = []
     mgr._get_client = MagicMock(return_value=mock_client)
 
-    # mock _create_hybrid_collection
-    mgr._create_hybrid_collection = MagicMock(return_value=True)
+    # mock _create_lite_collection
+    mgr._create_lite_collection = MagicMock(return_value=True)
 
-    # mock _encode_batch：返回假向量
+    # mock _encode_batch_lite：返回假向量
     def fake_encode(texts):
         n = len(texts)
         import numpy as np
@@ -48,7 +48,7 @@ def mock_manager():
             "colbert_vecs": [np.zeros((10, 128)) for _ in range(n)],
         }
 
-    mgr._encode_batch = fake_encode
+    mgr._encode_batch_lite = fake_encode
 
     # mock _upload_points
     mgr._upload_points = MagicMock()
@@ -98,12 +98,12 @@ class TestSyncTechniqueJsonBasic:
         )
         assert result == 0
 
-    def test_returns_zero_when_all_empty_description(self, mock_manager):
-        """所有条目 description 为空时返回 0"""
+    def test_returns_zero_when_name_and_description_empty(self, mock_manager):
+        """名称和描述均为空时返回 0"""
         with tempfile.TemporaryDirectory() as tmpdir:
             entries = [
                 {
-                    "technique_name": "技法A",
+                    "technique_name": "",
                     "dimension": "战斗冲突维度",
                     "description": "",
                     "keywords": [],
@@ -118,7 +118,7 @@ class TestSyncTechniqueJsonBasic:
         assert result == 0
 
     def test_syncs_valid_entries(self, mock_manager):
-        """有效条目（description >= 20字）应被同步"""
+        """中文短描述也应被同步"""
         with tempfile.TemporaryDirectory() as tmpdir:
             entries = [
                 {
@@ -134,7 +134,7 @@ class TestSyncTechniqueJsonBasic:
                 {
                     "technique_name": "短",
                     "dimension": "战斗冲突维度",
-                    "description": "太短",  # < 20字，应被过滤
+                    "description": "太短",  # 短描述也可入库
                     "keywords": [],
                     "examples": [],
                     "source_novels": [],
@@ -144,7 +144,7 @@ class TestSyncTechniqueJsonBasic:
             ]
             path = _make_json_file(tmpdir, entries)
             result = mock_manager.sync_technique_json(json_path=path)
-        assert result == 1, f"应同步 1 条有效技法，实际 {result}"
+        assert result == 2, f"应同步 2 条有效技法，实际 {result}"
 
     def test_upload_points_called(self, mock_manager):
         """_upload_points 应被调用"""

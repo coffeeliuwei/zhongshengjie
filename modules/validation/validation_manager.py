@@ -22,6 +22,7 @@
 import sys
 import json
 import subprocess
+from contextlib import closing
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional, Any, Tuple
@@ -34,6 +35,8 @@ if str(_project_root) not in sys.path:
 try:
     from core.config_loader import (
         get_project_root,
+        get_collection_name,
+        get_qdrant_url,
         get_vectorstore_dir,
         get_knowledge_graph_path,
     )
@@ -203,14 +206,14 @@ class ValidationManager:
             "name": "技法入库验证",
             "script": "verify_structures.py",
             "quick": True,
-            "internal": False,  # 需调用外部脚本
+            "internal": True,
         },
         {
             "id": "vectorstore",
             "name": "向量库完整性验证",
             "script": "verify_vectorstore.py",
             "quick": False,
-            "internal": False,
+            "internal": True,
         },
         {
             "id": "sources",
@@ -339,6 +342,36 @@ class ValidationManager:
         success = results["power_systems"] >= 7 and results["eras"] >= 1
         return success, results
 
+    def _check_technique_records(self) -> Tuple[bool, Dict]:
+        """读回技法记录，校验名称、维度和正文。"""
+        try:
+            from qdrant_client import QdrantClient
+            with closing(QdrantClient(url=get_qdrant_url())) as client:
+                records, _ = client.scroll(
+                    get_collection_name("writing_techniques"), limit=32,
+                    with_payload=["name", "dimension", "content"], with_vectors=False,
+                )
+            missing = [str(p.id) for p in records if not all(
+                p.payload.get(key) for key in ("name", "dimension", "content")
+            )]
+            return bool(records) and not missing, {"抽查数": len(records), "缺字段记录": missing}
+        except Exception as exc:
+            return False, {"error": str(exc)}
+
+    def _check_vectorstore(self) -> Tuple[bool, Dict]:
+        """检查三个核心集合的状态和数据量。"""
+        try:
+            from qdrant_client import QdrantClient
+            summary = {}
+            with closing(QdrantClient(url=get_qdrant_url())) as client:
+                for key in ("novel_settings", "writing_techniques", "case_library"):
+                    name = get_collection_name(key)
+                    info = client.get_collection(name)
+                    summary[name] = {"status": info.status.value, "count": info.points_count}
+            return all(s["status"] == "green" and s["count"] for s in summary.values()), summary
+        except Exception as exc:
+            return False, {"error": str(exc)}
+
     def _check_sources(self) -> Tuple[bool, Dict]:
         """
         检查案例库来源
@@ -350,17 +383,12 @@ class ValidationManager:
         except ImportError:
             return False, {"error": "qdrant_client 未安装"}
 
-        qdrant_dir = self.vectorstore_dir / "qdrant"
-
-        if not qdrant_dir.exists():
-            return False, {"error": "Qdrant 数据目录不存在"}
-
         try:
-            client = QdrantClient(path=str(qdrant_dir))
+            client = QdrantClient(url=get_qdrant_url())
             result = client.scroll(
-                collection_name="case_library",
+                collection_name=get_collection_name("case_library"),
                 limit=6000,
-                with_payload=True,
+                with_payload=["genre", "novel_name"],
                 with_vectors=False,
             )
 
@@ -428,6 +456,8 @@ class ValidationManager:
                     "merge": self._validate_merge,
                     "worldview": self._validate_worldview,
                     "sources": self._check_sources,
+                    "structures": self._check_technique_records,
+                    "vectorstore": self._check_vectorstore,
                 }
                 method = method_map.get(config["id"])
                 if method:
@@ -588,6 +618,6 @@ def run_validation_cli(args) -> int:
         return 0 if "error" not in result else 1
 
     # 默认运行全部
-    report = manager.run_all()
+    report = manager.run_all(quick=args.quick)
     all_passed = manager.print_summary(report)
     return 0 if all_passed else 1

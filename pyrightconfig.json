@@ -1,0 +1,8 @@
+{
+  "include": ["tools", "modules", "core", "tests"],
+  "exclude": ["**/__pycache__", "**/node_modules", ".vectorstore", ".case-library"],
+  "pythonVersion": "3.14",
+  "typeCheckingMode": "basic",
+  "useLibraryCodeForTypes": true,
+  "extraPaths": ["./modules", "./core", "./tools", "./.vectorstore"]
+}

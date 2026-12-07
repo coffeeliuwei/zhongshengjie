@@ -83,6 +83,20 @@
 
 
 
+### Codex 本地开发
+
+在 Codex 中打开仓库根目录，项目约定见 [AGENTS.md](AGENTS.md)。以 `zhongshengjie-` 开头的 Codex 项目技能入口位于 [`.agents/skills/`](.agents/skills/)，直接引用 [`skills/novel/`](skills/novel/) 的定义。写作任务可在 Codex 中选择 `zhongshengjie-novel-workflow`，素材入库可选择 `zhongshengjie-novel-inspiration-ingest`。
+
+Windows 首次接手可在现有 Conda `python13` 环境中运行以下命令。它们用于确认 CLI 入口和本地单元测试基线。
+
+```powershell
+conda activate python13
+python -m core --help
+python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_library.py tests/test_dispatcher.py tests/test_quality_gate.py -q
+```
+
+正文、设定、大纲、创作技法及部分开发文档保存在原工作目录。外部语料、模型缓存及 Qdrant 存储按本机配置管理。备份或更换电脑时需另行核对这些数据的位置和可用性。
+
 ## 📖 学生用户请看这里
 
 **[一阶段作业入口：《第十三张借书证》（题目、提交要求与评分表）](docs/一阶段实训考核_第十三张借书证.md)**
@@ -105,6 +119,14 @@
 ---
 
 ## 更新日志
+
+### 2026-12-07 · 学生实训、课堂考核与本机运行修复
+
+- [一阶段学生指导书](docs/实训指导书_学生版.md)和[通用安装说明](INSTALL_WITH_OPENCODE.md)支持用 OpenCode、WorkBuddy、Codex 或 Claude Code 下载项目并验证本机入口。[二阶段指导书](docs/实训指导书_二阶段_云原生API架构.md)补充了部署前检查和跨电脑查询验收。
+- 首页学生专区新增[考核作业《第十三张借书证》](docs/一阶段实训考核_第十三张借书证.md)，包含任务、交付要求和百分制评分表。
+- [课堂留证工具](docs/课堂工作流留证.md)支持运行编号、四阶段封存和定稿核验。严格模式需教师部署服务并配置模型。
+- 知识库检索使用本机配置的 BGE-M3 模型和对应向量字段，图谱按配置读取集合；验证入口修复快速模式、核心集合与案例来源检查。批量技法同步兼容缺少名称的记录。
+- 发布 11 个 Codex 项目技能入口，以及项目骨架生成和静态分析工具。
 
 ### v0.3.1 (2026-05-18，master) - 全面审计修复 + 集成补全
 

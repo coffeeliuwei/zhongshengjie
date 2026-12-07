@@ -21,6 +21,7 @@ from typing import Dict, List, Any, Optional
 from core.config_loader import (
     get_project_root,
     get_qdrant_url,
+    get_database_timeout,
     get_model_path,
     get_vectorstore_dir,
     get_qdrant_storage_dir,
@@ -131,16 +132,13 @@ class HybridSearchManager:
 
         # 设置 HuggingFace 缓存
         os.environ["HF_HOME"] = BGE_M3_CACHE_DIR
-        model_path = get_model_path()
-        if model_path is not None:
-            os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 
     def _get_client(self) -> QdrantClient:
         """获取 Qdrant 客户端"""
         if self._client is None:
             if self.use_docker:
                 try:
-                    self._client = QdrantClient(url=self.docker_url)
+                    self._client = QdrantClient(url=self.docker_url, timeout=get_database_timeout())
                     self._client.get_collections()
                 except Exception:
                     self._client = QdrantClient(path=str(self.qdrant_dir))
@@ -161,7 +159,7 @@ class HybridSearchManager:
         for attempt in range(1, 4):
             try:
                 self._model = BGEM3FlagModel(
-                    BGE_M3_MODEL_NAME,
+                    get_model_path() or BGE_M3_MODEL_NAME,
                     use_fp16=USE_FP16,
                     device=get_device(verbose=False),
                 )
@@ -410,6 +408,7 @@ class HybridSearchManager:
                 )
                 if (
                     use_rerank
+                    and collection_name != COLLECTION_NAMES.get("writing_techniques_batch")
                     and self.rerank_config["enabled"]
                     and len(results.points) > 0
                 ):
