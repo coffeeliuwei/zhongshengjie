@@ -1,8 +1,8 @@
 # 众生界项目骨架
 
-> **自动生成** | 2026-05-18 14:07 (Asia/Shanghai)
+> **自动生成** | 2026-12-07 21:58 (Asia/Shanghai)
 > **用途**: 供 AI 快速认知项目结构，不含实现细节
-> **覆盖**: 189 个文件 / 164 个类 / 541 个函数
+> **覆盖**: 190 个文件 / 165 个类 / 549 个函数
 > **更新**: git pre-commit hook 自动触发（.py 变更时重新生成）
 
 ---
@@ -789,50 +789,50 @@
 
 **class DatabaseConnectionManager**
   _数据库连接管理器_
-  - `__init__(
-        self,
-        qdrant_url: Optional[str] = None,
-        cache_dir: Path = None,
-        auto_check: bool = True,
+  - `__init__(
+        self,
+        qdrant_url: Optional[str] = None,
+        cache_dir: Path = None,
+        auto_check: bool = True,
     )`  # 初始化数据库连接管理器
   - `check_connection(self) -> ConnectionInfo`  # 检测数据库连接
   - `get_client(self)`  # 获取 Qdrant 客户端
   - `get_embedder(self)`  # 获取嵌入模型
   - `_load_local_cache(self) -> None`  # 加载本地缓存
   - `_save_local_cache(self, collection: str) -> None`  # 保存本地缓存
-  - `save_to_cache(
-        self, collection: str, item_id: str, data: Dict[str, Any]
+  - `save_to_cache(
+        self, collection: str, item_id: str, data: Dict[str, Any]
     ) -> bool`  # 保存数据到缓存（降级模式使用）
-  - `search_in_cache(
-        self,
-        collection: str,
-        query: str,
-        top_k: int = 5,
-        filters: Dict[str, str] = None,
+  - `search_in_cache(
+        self,
+        collection: str,
+        query: str,
+        top_k: int = 5,
+        filters: Dict[str, str] = None,
     ) -> List[Dict[str, Any]]`  # 从缓存搜索（降级模式使用）
   - `get_from_cache(self, collection: str, item_id: str) -> Optional[Dict[str, Any]]`  # 从缓存获取单个数据
   - `list_cache(self, collection: str) -> List[Dict[str, Any]]`  # 列出缓存中的所有数据
   - `get_cache_stats(self) -> Dict[str, int]`  # 获取缓存统计
-  - `upsert(
-        self,
-        collection: str,
-        item_id: str,
-        vector: List[float],
-        payload: Dict[str, Any],
+  - `upsert(
+        self,
+        collection: str,
+        item_id: str,
+        vector: List[float],
+        payload: Dict[str, Any],
     ) -> bool`  # 插入或更新数据（自动选择模式）
-  - `search(
-        self,
-        collection: str,
-        query: str,
-        top_k: int = 5,
-        filters: Dict[str, str] = None,
+  - `search(
+        self,
+        collection: str,
+        query: str,
+        top_k: int = 5,
+        filters: Dict[str, str] = None,
     ) -> List[Dict[str, Any]]`  # 搜索数据（自动选择模式）
   - `get_stats(self) -> Dict[str, Any]`  # 获取数据库统计信息
 
-- `def get_db_manager(
-    qdrant_url: Optional[str] = None,
-    cache_dir: Path = None,
-    auto_check: bool = True,
+- `def get_db_manager(
+    qdrant_url: Optional[str] = None,
+    cache_dir: Path = None,
+    auto_check: bool = True,
 ) -> DatabaseConnectionManager`  # 获取全局数据库连接管理器
 
 ### `core/error_handler.py`
@@ -2240,97 +2240,97 @@
 
 **class HybridSearchManager**
   _BGE-M3 混合检索管理器_
-  - `__init__(
-        self,
-        project_dir: Optional[Path] = None,
-        use_docker: bool = True,
-        docker_url: str = None,
-        weight_preset: str = DEFAULT_WEIGHT_PRESET,
+  - `__init__(
+        self,
+        project_dir: Optional[Path] = None,
+        use_docker: bool = True,
+        docker_url: str = None,
+        weight_preset: str = DEFAULT_WEIGHT_PRESET,
     )`  # 初始化混合检索管理器
   - `_get_client(self) -> QdrantClient`  # 获取 Qdrant 客户端
   - `_load_model(self)`  # 加载 BGE-M3 模型，失败时重试三次
   - `_encode_query(self, query: str) -> Dict[str, Any]`  # 编码查询文本，生成三种向量
   - `set_weight_preset(self, preset: str)`  # 设置权重预设
-  - `search_novel(
-        self,
-        query: str,
-        entity_type: Optional[str] = None,
-        top_k: int = 10,
-        use_rerank: bool = True,
+  - `search_novel(
+        self,
+        query: str,
+        entity_type: Optional[str] = None,
+        top_k: int = 10,
+        use_rerank: bool = True,
     ) -> List[Dict[str, Any]]`  # 混合检索小说设定
   - `get_character(self, name: str) -> Optional[Dict[str, Any]]`  # 获取角色设定
   - `get_faction(self, name: str) -> Optional[Dict[str, Any]]`  # 获取势力设定
-  - `search_technique(
-        self,
-        query: str,
-        dimension: Optional[str] = None,
-        top_k: int = 10,
-        min_score: float = 0.3,
-        use_rerank: bool = True,
+  - `search_technique(
+        self,
+        query: str,
+        dimension: Optional[str] = None,
+        top_k: int = 10,
+        min_score: float = 0.3,
+        use_rerank: bool = True,
     ) -> List[Dict[str, Any]]`  # 混合检索创作技法，同时查 writing_techniques_v2（auto-ingest活数据）
   - `list_dimensions(self) -> List[str]`  # 列出所有技法维度
-  - `search_case(
-        self,
-        query: str,
-        scene_type: Optional[str] = None,
-        genre: Optional[str] = None,
-        top_k: int = 10,
-        min_score: float = 0.5,
-        use_rerank: bool = True,
+  - `search_case(
+        self,
+        query: str,
+        scene_type: Optional[str] = None,
+        genre: Optional[str] = None,
+        top_k: int = 10,
+        min_score: float = 0.5,
+        use_rerank: bool = True,
     ) -> List[Dict[str, Any]]`  # 混合检索标杆案例
-  - `_colbert_rerank(
-        self,
-        client: QdrantClient,
-        collection_name: str,
-        query_colbert: Any,
-        candidates: List[Any],
-        top_k: int,
-        content_field: str = "content",
+  - `_colbert_rerank(
+        self,
+        client: QdrantClient,
+        collection_name: str,
+        query_colbert: Any,
+        candidates: List[Any],
+        top_k: int,
+        content_field: str = "content",
     ) -> List[Any]`  # 使用 ColBERT 对候选集重排序（动态编码，不依赖存储的向量）
   - `get_stats(self) -> Dict[str, Any]`  # 获取数据库统计信息
   - `list_characters(self) -> List[str]`  # 列出所有角色名称
   - `list_factions(self) -> List[str]`  # 列出所有势力名称
-  - `search_worldview(
-        self,
-        query: str,
-        element_type: Optional[str] = None,
-        top_k: int = 10,
+  - `search_worldview(
+        self,
+        query: str,
+        element_type: Optional[str] = None,
+        top_k: int = 10,
     ) -> List[Dict[str, Any]]`  # 检索世界观元素
-  - `search_power_vocabulary(
-        self,
-        query: str,
-        category: Optional[str] = None,
-        top_k: int = 10,
+  - `search_power_vocabulary(
+        self,
+        query: str,
+        category: Optional[str] = None,
+        top_k: int = 10,
     ) -> List[Dict[str, Any]]`  # 检索力量词汇
-  - `search_character_relation(
-        self,
-        query: str,
-        character: Optional[str] = None,
-        top_k: int = 10,
+  - `search_character_relation(
+        self,
+        query: str,
+        character: Optional[str] = None,
+        top_k: int = 10,
     ) -> List[Dict[str, Any]]`  # 检索人物关系
-  - `search_power_cost(
-        self,
-        query: str,
-        power_type: Optional[str] = None,
-        top_k: int = 10,
+  - `search_power_cost(
+        self,
+        query: str,
+        power_type: Optional[str] = None,
+        top_k: int = 10,
     ) -> List[Dict[str, Any]]`  # 检索力量代价描写
-  - `search_author_style(
-        self,
-        query: str,
-        genre: Optional[str] = None,
-        top_k: int = 10,
+  - `search_author_style(
+        self,
+        query: str,
+        genre: Optional[str] = None,
+        top_k: int = 10,
     ) -> List[Dict[str, Any]]`  # 检索作者风格段落
-  - `retrieve_for_scene(
-        self,
-        scene_type: str,
-        context: Optional[str] = None,
-        top_k: int = 3,
+  - `retrieve_for_scene(
+        self,
+        scene_type: str,
+        context: Optional[str] = None,
+        top_k: int = 3,
     ) -> Dict[str, List[Dict[str, Any]]]`  # 场景创作素材检索
-  - `search_extended(
-        self,
-        collection_key: str,
-        query: str,
-        top_k: int = 10,
+  - `search_extended(
+        self,
+        collection_key: str,
+        query: str,
+        top_k: int = 10,
     ) -> List[Dict[str, Any]]`  # 通用扩展维度检索
 
 ### `modules/knowledge_base/hybrid_search_manager_lite.py`
@@ -2374,17 +2374,17 @@
 
 **class HybridSyncManager**
   _BGE-M3 混合同步管理器_
-  - `__init__(
-        self,
-        project_dir: Optional[Path] = None,
-        use_docker: bool = True,
-        docker_url: str = None,
+  - `__init__(
+        self,
+        project_dir: Optional[Path] = None,
+        use_docker: bool = True,
+        docker_url: str = None,
     )`  # 初始化混合同步管理器
   - `_get_client(self) -> QdrantClient`  # 获取 Qdrant 客户端
   - `_resolve_model_path(self) -> str`  # 从本地缓存目录找 BGE-M3 snapshot 路径（必须含 tokenizer.json），找不到返回模型名
   - `_load_model(self)`  # 加载 BGE-M3 模型
-  - `_encode_batch(
-        self, texts: List[str], show_progress: bool = True
+  - `_encode_batch(
+        self, texts: List[str], show_progress: bool = True
     ) -> Dict[str, Any]`  # 批量编码文本，生成三种向量
   - `_encode_batch_lite(self, texts: list) -> dict`  # 只编码 dense + sparse，不编 colbert，节省内存
   - `_create_lite_collection(self, collection_name: str) -> bool`  # 创建只含 dense + sparse 的 collection（无 colbert）
@@ -2393,11 +2393,11 @@
   - `sync_novel_settings(self, rebuild: bool = True) -> int`  # 同步小说设定
   - `sync_techniques(self, rebuild: bool = True) -> int`  # 同步创作技法
   - `sync_cases(self, rebuild: bool = True) -> int`  # 同步案例库
-  - `sync_technique_json(
-        self,
-        json_path: Optional[str] = None,
-        rebuild: bool = True,
-    ) -> int`  # 直接从 technique_all.json 同步 138,968 条批量提炼技法到 writing_techniques_v2。
+  - `sync_technique_json(
+        self,
+        json_path: Optional[str] = None,
+        rebuild: bool = True,
+    ) -> int`  # 直接从 technique_all.json 同步 批量提炼技法到 writing_techniques_batch_v1。
   - `_upload_points(self, collection_name: str, points: List[PointStruct])`  # 批量上传 Points
   - `_build_entity_text(self, name: str, props: Dict) -> str`  # 构建实体文本用于编码
   - `_extract_technique_sections(self, content: str) -> List[Dict[str, str]]`  # 从技法文件中提取章节
@@ -2642,6 +2642,8 @@
   - `_run_script(self, script_path: Path) -> Tuple[bool, str]`  # 运行单个验证脚本
   - `_validate_merge(self) -> Tuple[bool, Dict]`  # 验证哲学设定和社会结构合并
   - `_validate_worldview(self) -> Tuple[bool, Dict]`  # 验证力量体系和时间线
+  - `_check_technique_records(self) -> Tuple[bool, Dict]`  # 读回技法记录，校验名称、维度和正文。
+  - `_check_vectorstore(self) -> Tuple[bool, Dict]`  # 检查三个核心集合的状态和数据量。
   - `_check_sources(self) -> Tuple[bool, Dict]`  # 检查案例库来源
   - `run_all(
         self,
@@ -2973,6 +2975,28 @@
 - `def check_config_values() -> bool`  # 检查 config.json 中的关键字段值是否合理（不只是文件存在）
 
 - `def check_config_loader_importable() -> bool`  # 核心模块是否可导入
+
+- `def main()`
+
+### `tools/classroom_evidence.py`
+> 课堂章节留证。仅用 Python 标准库，数据库只在教师机上打开。
+
+**class Handler((BaseHTTPRequestHandler))**
+  - `do_POST(self)`
+
+- `def digest(data)`
+
+- `def connect(path)`
+
+- `def issue(db, student, model=None)`
+
+- `def record(db, run, stage, token, body)`
+
+- `def model_write(model, workflow, stage, history, context)`
+
+- `def receive(db, run, stage, token, body, generate=model_write)`
+
+- `def verify(db, run, file)`
 
 - `def main()`
 
