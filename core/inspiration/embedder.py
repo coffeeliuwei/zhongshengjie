@@ -7,6 +7,7 @@
 设计文档：docs/superpowers/plans/2026-04-15-embedding-integration.md
 """
 
+from pathlib import Path
 from typing import List, Optional
 
 from core.config_loader import get_model_path
@@ -17,15 +18,17 @@ _MODEL = None  # 懒加载单例
 def _load_model():
     """加载 BGE-M3 模型（首次调用）"""
     global _MODEL
-    from FlagEmbedding import BGEM3FlagModel
-
     model_path = get_model_path()
     if not model_path:
         raise RuntimeError(
             "BGE-M3 模型路径未配置，请检查 config.json 或环境变量 BGE_M3_MODEL_PATH"
         )
+    if Path(model_path).anchor and not Path(model_path).is_dir():
+        raise FileNotFoundError(f"BGE-M3 模型目录不存在：{model_path}")
+    from FlagEmbedding import BGEM3FlagModel
     from core.config_loader import get_device
-    _MODEL = BGEM3FlagModel(model_path, use_fp16=True, device=get_device(verbose=False))
+    device = get_device(verbose=False)
+    _MODEL = BGEM3FlagModel(model_path, use_fp16=device == "cuda", devices=device)
     return _MODEL
 
 
