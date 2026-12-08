@@ -124,7 +124,7 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 ### 2026-12-08 · Windows 本机安装实训
 
-新增学生可直接复制的委托语和助手执行手册，覆盖新机检测、缺项安装、重启续办和真实检索验收。
+六个手动安装步骤分别配有“现象、处理、复测”排错表和可交给助手的求助语。新增学生可直接复制的委托语和助手执行手册，覆盖新机检测、缺项安装、重启续办和真实检索验收。
 
 [学生指导书](docs/实训指导书_学生版.md)新增 WSL 2、Docker、Qdrant、CPU/GPU、BGE-M3 下载与离线安装。新电脑可使用随仓库提供的一条技法完成入库和查询验收。
 

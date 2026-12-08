@@ -8,7 +8,7 @@
 
 ## 给助手的执行步骤
 
-你是执行安装的人。使用自己的文件和终端工具运行命令、读取输出、修复后复测。项目下载后读取 [学生指导书的六步安装命令](docs/实训指导书_学生版.md) 和 AGENTS.md。以下步骤规定完成条件和失败后的动作。学生无需在不同窗口反复抄命令。
+你是执行安装的人。使用自己的文件和终端工具运行命令、读取输出、修复后复测。项目下载后读取 [学生指导书的六步安装命令](docs/实训指导书_学生版.md) 和 AGENTS.md。学生指导书每一步末尾都有“卡住时”排错表。先用实际报错匹配该表，运行对应检查和复测；把恢复结果记录到安装进度。学生无需在不同窗口反复抄命令。
 
 1. **先确认你真的能操作这台电脑。** 运行 `Get-Location`、`Get-PSDrive -PSProvider FileSystem` 和 `Get-Command git,py,python,winget,docker,nvidia-smi -ErrorAction SilentlyContinue`。检查系统版本、可用空间、现有项目和安装进度。若当前是只有聊天的界面，让学生打开同一工具的本地项目模式并选择文件夹；明确说出需要启用“文件读写、终端执行”中的哪一项。
 2. **取得项目并建立自己的 Python 环境。** 当前目录已有 README.md、core 和 skills 时复用；也检查学生选定目录的直接子目录。新安装先检查 Git 和 Python 3.13。Windows 有 winget 时，对缺项先用 `winget show --id Git.Git -e` 或 `winget show --id Python.Python.3.13 -e` 确认包，再用同一 ID 执行 `winget install --id 包ID -e`。无 winget 时用学生指导书的官方下载入口，帮助学生打开安装器。安装后重新定位可执行文件，必要时重开终端。执行 `git clone --depth 1 https://github.com/coffeeliuwei/zhongshengjie.git zhongshengjie`，遇同名非项目目录就用新目录。GitHub 不可达时，解压老师给的完整 ZIP 到新目录并识别真实根目录。按指导书创建或复用 .venv，后面始终使用其 Python 完整路径。实际执行 `-m core --help` 和 `-m core switch-world --list`。
