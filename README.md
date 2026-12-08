@@ -99,6 +99,8 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 ## 📖 学生用户请看这里
 
+第一次安装、希望助手代办的同学，打开[一键复制给本机助手的安装任务](INSTALL_WITH_OPENCODE.md)，复制第一段即可。
+
 **[一阶段作业入口：《第十三张借书证》（题目、提交要求与评分表）](docs/一阶段实训考核_第十三张借书证.md)**
 
 > 如果你是老师课堂上的学生，请直接阅读专门为你准备的指导书，里面有从零开始的完整步骤。
@@ -121,6 +123,8 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 ## 更新日志
 
 ### 2026-12-08 · Windows 本机安装实训
+
+新增学生可直接复制的委托语和助手执行手册，覆盖新机检测、缺项安装、重启续办和真实检索验收。
 
 [学生指导书](docs/实训指导书_学生版.md)新增 WSL 2、Docker、Qdrant、CPU/GPU、BGE-M3 下载与离线安装。新电脑可使用随仓库提供的一条技法完成入库和查询验收。
 
