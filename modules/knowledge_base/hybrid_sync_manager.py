@@ -36,6 +36,7 @@ try:
         get_qdrant_storage_dir,
         get_knowledge_graph_path,
         get_techniques_dir,
+        get_device,
         get_case_library_dir,
     )
 
@@ -173,6 +174,8 @@ class HybridSyncManager:
 
     def _resolve_model_path(self) -> str:
         """从本地缓存目录找 BGE-M3 snapshot 路径（必须含 tokenizer.json），找不到返回模型名"""
+        if self._model_path != BGE_M3_MODEL_NAME:
+            return self._model_path
         cache = Path(BGE_M3_CACHE_DIR)
         for sub in (cache / "hub", cache):
             snap_dir = sub / "models--BAAI--bge-m3" / "snapshots"
@@ -191,10 +194,11 @@ class HybridSyncManager:
                 model_path = self._resolve_model_path()
                 print(f"[~] 加载 BGE-M3 模型: {model_path}")
 
+                device = get_device(verbose=False) if HAS_CONFIG_LOADER else "cpu"
                 self._model = BGEM3FlagModel(
                     model_path,
-                    use_fp16=USE_FP16,
-                    device="cuda",
+                    use_fp16=USE_FP16 and device == "cuda",
+                    devices=device,
                 )
                 print("[OK] BGE-M3 模型加载完成")
             except ImportError as e:

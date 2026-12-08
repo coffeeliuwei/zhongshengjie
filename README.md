@@ -120,6 +120,10 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 ## 更新日志
 
+### 2026-12-08 · Windows 本机安装实训
+
+[学生指导书](docs/实训指导书_学生版.md)新增 WSL 2、Docker、Qdrant、CPU/GPU、BGE-M3 下载与离线安装。新电脑可使用随仓库提供的一条技法完成入库和查询验收。
+
 ### 2026-12-07 · 学生实训、课堂考核与本机运行修复
 
 - [一阶段学生指导书](docs/实训指导书_学生版.md)和[通用安装说明](INSTALL_WITH_OPENCODE.md)支持用 OpenCode、WorkBuddy、Codex 或 Claude Code 下载项目并验证本机入口。[二阶段指导书](docs/实训指导书_二阶段_云原生API架构.md)补充了部署前检查和跨电脑查询验收。

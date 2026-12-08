@@ -189,7 +189,8 @@ def get_model_path() -> Optional[str]:
 
     # 2. 配置文件
     config = get_config()
-    config_path = config.get("model", {}).get("model_path")
+    model = config.get("model", {})
+    config_path = model.get("model_path") or model.get("embedding", {}).get("model_path")
     if config_path:
         return config_path
 
