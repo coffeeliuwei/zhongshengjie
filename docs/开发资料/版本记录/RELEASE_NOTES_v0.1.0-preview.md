@@ -65,7 +65,7 @@ python tools/build_all.py
 python -m core
 ```
 
-完整指引见 [README.md](../README.md)。
+完整指引见 [README.md](../../../README.md)。
 
 ---
 
@@ -95,7 +95,7 @@ python -m core
 
 ## 📜 许可证
 
-MIT License — 详见 [LICENSE](../LICENSE)
+MIT License — 详见 [LICENSE](../../../LICENSE)
 
 ---
 

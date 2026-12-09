@@ -64,15 +64,15 @@
 
 | 计划编号 | 计划文件 | 涉及步骤 | 说明 |
 |---------|---------|---------|------|
-| **P1** | `docs/实施计划_二阶段_P1_云端检索API服务.md` | 第五步 5.1 节 | 创建 FastAPI 检索服务的 3 个文件（main.py、requirements.txt、Dockerfile）|
-| **P2** | `docs/实施计划_二阶段_P2_数据迁移与写手接入.md` | 第七步 7.1 节 + 第八步 8.3 节 | 创建数据迁移脚本和写手端云检索客户端 |
-| **P3** | `docs/实施计划_二阶段_P3_高并发商用改造.md` | 附录 A + 附录 B 所有代码节 | Redis 缓存版 main.py、熔断器、重试、压测、JWT、备份、计费导出 |
+| **P1** | `docs/二阶段实施计划/实施计划_二阶段_P1_云端检索API服务.md` | 第五步 5.1 节 | 创建 FastAPI 检索服务的 3 个文件（main.py、requirements.txt、Dockerfile）|
+| **P2** | `docs/二阶段实施计划/实施计划_二阶段_P2_数据迁移与写手接入.md` | 第七步 7.1 节 + 第八步 8.3 节 | 创建数据迁移脚本和写手端云检索客户端 |
+| **P3** | `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` | 附录 A + 附录 B 所有代码节 | Redis 缓存版 main.py、熔断器、重试、压测、JWT、备份、计费导出 |
 
 **执行方式（任意一种）：**
 
 ```
 # 方式一：用 opencode（推荐）
-opencode "read and execute docs/实施计划_二阶段_P1_云端检索API服务.md"
+opencode "read and execute docs/二阶段实施计划/实施计划_二阶段_P1_云端检索API服务.md"
 
 # 方式二：在 Claude Code 中
 # 打开 docs/ 目录下对应的实施计划文件，告知 Claude "请按此计划实施"
@@ -910,7 +910,7 @@ E:\huggingface_cache\hub\models--BAAI--bge-m3\
 打开终端，使用 opencode（或按指导书 AGENTS.md 规范手动创建），读取并执行：
 
 ```
-docs/实施计划_二阶段_P1_云端检索API服务.md
+docs/二阶段实施计划/实施计划_二阶段_P1_云端检索API服务.md
 ```
 
 **执行后你将得到：**
@@ -1411,7 +1411,7 @@ curl http://192.168.1.yyy/health
 打开终端，使用 opencode（或按指导书 AGENTS.md 规范手动创建），读取并执行：
 
 ```
-docs/实施计划_二阶段_P2_数据迁移与写手接入.md
+docs/二阶段实施计划/实施计划_二阶段_P2_数据迁移与写手接入.md
 ```
 
 **执行后你将得到：**
@@ -1630,7 +1630,7 @@ ls E:\huggingface_cache\hub\models--BAAI--bge-m3\snapshots\
 **若尚未执行 P2，现在执行：**
 
 ```
-docs/实施计划_二阶段_P2_数据迁移与写手接入.md
+docs/二阶段实施计划/实施计划_二阶段_P2_数据迁移与写手接入.md
 ```
 
 **安装依赖（已执行 P2 且通过测试则跳过）：**
@@ -2064,7 +2064,7 @@ API 网关到 SAE 的连接失败，检查：
 
 修改后的 `zsj-api/main.py` 在检索前先查 Redis 缓存，命中直接返回（`latency_ms ≈ 0`），未命中再查 Qdrant 并写入缓存（TTL 30 分钟）。同时 `zsj-api/requirements.txt` 新增 `redis==5.0.8` 和 `python-jose[cryptography]==3.3.0` 依赖（后者供 JWT 使用）。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 1-2）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 1-2）
 
 执行后重新构建 Docker 镜像并推送到 ACR，然后在 SAE 中添加环境变量（见 A.3.3 节）后重新部署。
 
@@ -2130,7 +2130,7 @@ Invoke-RestMethod -Method POST `
 
 当服务端返回 `429`（限流触发）时，客户端等待一段时间后重试，而不是直接报错。P3 版 `core/retrieval/cloud_client.py` 实现了最多 3 次重试，等待时间分别为 0.5s / 1.0s / 2.0s（指数退避），并内置三状态熔断器（连续失败 5 次后熔断，60s 后自动恢复）。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 3-4）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 3-4）
 
 执行 P3 后 `core/retrieval/cloud_client.py` 将被更新为含重试+熔断器的版本。
 
@@ -2223,7 +2223,7 @@ pip install locust
 
 压测脚本 `tests/locustfile.py` 模拟多个写手并发调用 `/search/dense`、`/search/hybrid`、`/health` 接口，验证系统在目标并发量下的 p95 响应时间（合格标准：< 500ms）和错误率（合格标准：< 1%）。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 5）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 5）
 
 执行 P3 后运行压测：
 ```powershell
@@ -2426,7 +2426,7 @@ with _stats_lock:
 
 **JWT 方案：** 管理员用 `tools/issue_token.py` 为每位写手签发独立 JWT Token（`HS256` 算法），Token 含写手标识 `sub` 和过期时间 `exp`，写手填入自己的 `config.json`。SAE 服务读取 `Authorization: Bearer <token>` 头并验签，不合法的请求直接拒绝（401）。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 2 + Step 6）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 2 + Step 6）
 
 执行 P3 后，为每位写手签发 Token：
 ```powershell
@@ -2506,7 +2506,7 @@ HTTP 是明文传输，AppCode 或 JWT Token 会在网络上裸奔。必须启�
 
 > ⚠️ 此脚本在 **ECS 上运行**，不在本机执行。P3 会将文件写入项目仓库，需手动 scp 到 ECS（见 B.2.2 节）。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 7）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 7）
 
 执行 P3 后，按 B.2.2 节将脚本传到 ECS 并配置 cron。
 
@@ -2573,7 +2573,7 @@ curl -H "api-key: ZsjCloud2026@Qdrant#DB" http://localhost:6333/collections
 
 `core/retrieval/cloud_client.py` P3 版集成了熔断器：每次 `_post_with_retry()` 调用都经过熔断器，熔断时抛出 `RuntimeError` 而非无限等待。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 3-4）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 3-4）
 
 ### B.3.2 SAE 健康检查配置
 
@@ -2788,7 +2788,7 @@ payload = {
 
 `tools/export_billing.py` 从阿里云 SLS 日志服务导出的 CSV 日志中，按写手 ID 统计各接口调用次数，输出计费报告。
 
-**→ 执行实施计划 P3**（完整代码见 `docs/实施计划_二阶段_P3_高并发商用改造.md` Step 8）
+**→ 执行实施计划 P3**（完整代码见 `docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md` Step 8）
 
 执行 P3 后，从 SLS 下载日志 CSV 并运行：
 ```powershell

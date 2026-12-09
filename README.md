@@ -1,5 +1,12 @@
 # 众生界
 
+## 学生实训入口
+
+**[从《实训指导书_学生版》开始](docs/实训指导书_学生版.md)** · [直接看作业怎么写、怎么交](docs/实训指导书_学生版.md#homework) · [打开正式题目和评分表](docs/一阶段实训考核_第十三张借书证.md)
+
+第一次安装可以把[安装任务](INSTALL_WITH_OPENCODE.md)交给自己的助手。老师布置云端改造时，再打开[二阶段指导书](docs/实训指导书_二阶段_云原生API架构.md)。其他资料见[文档目录](docs/README.md)。
+
+
 <p align="center">
   <img src="assets/unnamed.png" alt="众生界" width="600">
 </p>
@@ -97,21 +104,6 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 正文、设定、大纲、创作技法及部分开发文档保存在原工作目录。外部语料、模型缓存及 Qdrant 存储按本机配置管理。备份或更换电脑时需另行核对这些数据的位置和可用性。
 
-## 📖 学生用户请看这里
-
-第一次安装、希望助手代办的同学，打开[一键复制给本机助手的安装任务](INSTALL_WITH_OPENCODE.md)，复制第一段即可。
-
-**[一阶段作业入口：《第十三张借书证》（题目、提交要求与评分表）](docs/一阶段实训考核_第十三张借书证.md)**
-
-> 如果你是老师课堂上的学生，请直接阅读专门为你准备的指导书，里面有从零开始的完整步骤。
-
-**👉 [实训指导书（学生版）](docs/实训指导书_学生版.md)**
-
-涵盖内容：全程对话驱动，将同一段安装说明交给 OpenCode、WorkBuddy、Codex 或 Claude Code，从下载和验证世界观列表开始；世界观建立、章节写作、大纲/设定/技法/评估；外部小说库批量提炼（两路并行，GPU 加速）；常见问题速查。
-
-**👉 [实训指导书（二阶段：云原生 API 架构）](docs/实训指导书_二阶段_云原生API架构.md)**
-
-涵盖内容：将本地单机系统改造为阿里云多写手共享平台；VPC + ECS + SAE + API 网关 + OSS + RAM 完整配置；数据迁移、写手接入、高并发优化、商用全场景（安全/备份/熔断/多租户/计费）。代码由 opencode 按实施计划自动生成，无需手动复制：[P1 检索服务](docs/实施计划_二阶段_P1_云端检索API服务.md) · [P2 迁移接入](docs/实施计划_二阶段_P2_数据迁移与写手接入.md) · [P3 高并发商用](docs/实施计划_二阶段_P3_高并发商用改造.md)
 
 ---
 
@@ -124,7 +116,9 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 ### 2026-12-09 · 一阶段作业本地打包
 
-学生用自己的助手分阶段保存材料，最后只提交一个 ZIP。考核题中提供构思填空、初稿阅读方法和修改回复示例。新增[收作业与批阅说明](docs/课堂工作流留证.md)和本地打包检查工具。
+学生指导书首页增加作业操作步骤，仓库首页可直达。二阶段实施计划、教师资料、开发审核与旧版记录按用途归档。
+
+学生用自己的助手分阶段保存材料，最后只提交一个 ZIP。考核题中提供构思填空、初稿阅读方法和修改回复示例。新增[收作业与批阅说明](docs/教师资料/课堂工作流留证.md)和本地打包检查工具。
 
 ### 2026-12-08 · Windows 本机安装实训
 
@@ -210,9 +204,9 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 **二阶段云原生 API 架构改造文档**：
 - 📖 [实训指导书\_二阶段\_云原生API架构](docs/实训指导书_二阶段_云原生API架构.md) v3.2.0：10 步基础改造 + 附录 A 高并发 + 附录 B 商用全场景；代码全部抽离到实施计划，指导书专注知识讲授
-- 📖 [实施计划\_P1](docs/实施计划_二阶段_P1_云端检索API服务.md)：`zsj-api/` FastAPI 服务（4 接口 + RRF 混合检索），opencode 一键生成
-- 📖 [实施计划\_P2](docs/实施计划_二阶段_P2_数据迁移与写手接入.md)：`tools/migrate_to_cloud.py`（批量迁移 + 断点续传）+ `core/retrieval/cloud_client.py`（AppCode 认证）
-- 📖 [实施计划\_P3](docs/实施计划_二阶段_P3_高并发商用改造.md)：Redis 缓存版 main.py、三状态熔断器、重试客户端、Locust 压测、JWT 签发、ECS 备份、计费导出，共 8 个文件
+- 📖 [实施计划\_P1](docs/二阶段实施计划/实施计划_二阶段_P1_云端检索API服务.md)：`zsj-api/` FastAPI 服务（4 接口 + RRF 混合检索），opencode 一键生成
+- 📖 [实施计划\_P2](docs/二阶段实施计划/实施计划_二阶段_P2_数据迁移与写手接入.md)：`tools/migrate_to_cloud.py`（批量迁移 + 断点续传）+ `core/retrieval/cloud_client.py`（AppCode 认证）
+- 📖 [实施计划\_P3](docs/二阶段实施计划/实施计划_二阶段_P3_高并发商用改造.md)：Redis 缓存版 main.py、三状态熔断器、重试客户端、Locust 压测、JWT 签发、ECS 备份、计费导出，共 8 个文件
 
 ---
 
