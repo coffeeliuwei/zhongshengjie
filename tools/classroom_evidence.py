@@ -3,17 +3,73 @@ import argparse
 import hashlib
 import hmac
 import json
+import math
+import threading
 import secrets
 import sqlite3
 import time
 import urllib.error
 import urllib.request
-from contextlib import closing
+from contextlib import closing, contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 STAGES = ("brief", "draft", "decision", "final")
 LIMIT = 1024 * 1024
+
+
+def next_stage(completed):
+    stages = tuple(completed)
+    if stages != STAGES[:len(stages)]:
+        raise ValueError("已封存的阶段顺序异常")
+    return STAGES[len(stages)] if len(stages) < len(STAGES) else None
+
+
+class CircuitOpen(Exception):
+    def __init__(self, retry_after):
+        self.retry_after = retry_after
+
+
+class ModelCircuit:
+    """每个模型独立计数；一轮故障恢复期间只允许一个探测请求。"""
+
+    def __init__(self, threshold=3, cooldown=30, clock=time.monotonic):
+        self.threshold = threshold
+        self.cooldown = cooldown
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.failures = 0
+        self.open_until = None
+        self.probing = False
+        self.generation = 0
+
+    @contextmanager
+    def attempt(self):
+        with self.lock:
+            if self.open_until is not None:
+                remaining = self.open_until - self.clock()
+                if self.probing or remaining > 0:
+                    raise CircuitOpen(max(1, math.ceil(remaining)))
+                self.probing = True
+            generation = self.generation
+        failed = False
+        try:
+            yield
+        except Exception as exc:
+            status = getattr(exc, "status_code", 0) or 0
+            failed = isinstance(exc, (TimeoutError, ConnectionError)) or status == 429 or status >= 500
+            raise
+        finally:
+            with self.lock:
+                if generation == self.generation:
+                    self.failures = self.failures + 1 if failed else 0
+                    if failed and (self.probing or self.failures >= self.threshold):
+                        self.open_until = self.clock() + self.cooldown
+                        self.generation += 1
+                    elif self.probing:
+                        self.open_until = None
+                        self.generation += 1
+                    self.probing = False
 
 
 def digest(data):
@@ -55,12 +111,12 @@ def record(db, run, stage, token, body):
         row = db.execute("SELECT writer,reviewer FROM runs WHERE id=?", (run,)).fetchone()
         if not row or not hmac.compare_digest(row[stage == "decision"], digest(token.encode())):
             raise PermissionError("凭证无效")
-        events = dict(db.execute("SELECT stage,hash FROM events WHERE run=?", (run,)))
+        events = dict(db.execute("SELECT stage,hash FROM events WHERE run=? ORDER BY rowid", (run,)))
         fingerprint = digest(body)
         if stage in events:
             if events[stage] != fingerprint:
                 raise ValueError("该阶段已经封存，请联系老师重新开一次运行")
-        elif STAGES.index(stage) != len(events):
+        elif next_stage(events) != stage:
             raise ValueError("请先完成前一阶段")
         else:
             db.execute("INSERT INTO events VALUES (?,?,?,?,?)",
@@ -69,7 +125,7 @@ def record(db, run, stage, token, body):
 
 
 def model_write(model, workflow, stage, history, context):
-    from openai import OpenAI
+    from openai import APIConnectionError, OpenAI
     instruction = {
         "draft": "根据已确认需求和场景准备材料生成章节初稿，附上针对原句的鉴赏建议，等待学生确认。",
         "final": "依据初稿和学生封存的决定完成改写与复核。仅输出最终小说正文。",
@@ -77,14 +133,18 @@ def model_write(model, workflow, stage, history, context):
     messages = [{"role": "system", "content": workflow + "\n本次课堂节点：" + instruction},
                 {"role": "user", "content": json.dumps({"已封存阶段": history,
                  "本节点材料": context}, ensure_ascii=False)}]
-    reply = OpenAI(timeout=120, max_retries=0).chat.completions.create(model=model, messages=messages)
+    try:
+        with OpenAI(timeout=120, max_retries=0) as client:
+            reply = client.chat.completions.create(model=model, messages=messages)
+    except APIConnectionError as exc:
+        raise ConnectionError("模型服务连接失败") from exc
     content = reply.choices[0].message.content
     if reply.choices[0].finish_reason != "stop" or not content or not content.strip():
         raise ValueError("模型输出未完整结束，本阶段未封存")
     return content.encode("utf8")
 
 
-def receive(db, run, stage, token, body, generate=model_write):
+def receive(db, run, stage, token, body, generate=model_write, circuit_for=None):
     strict = db.execute("SELECT model,workflow FROM strict_runs WHERE run=?", (run,)).fetchone()
     if not strict or stage not in ("draft", "final"):
         return record(db, run, stage, token, body).encode()
@@ -102,10 +162,13 @@ def receive(db, run, stage, token, body, generate=model_write):
     saved = existing()
     if saved is not None:
         return saved
-    if list(history) != list(STAGES[:STAGES.index(stage)]):
+    if next_stage(history) != stage:
         raise ValueError("前置阶段尚未完成")
-    output = generate(*strict, stage, {k:v.decode("utf-8-sig") for k,v in history.items()},
-                      body.decode("utf-8-sig"))
+    context = body.decode("utf-8-sig")
+    if not context.strip():
+        raise ValueError("内容为空")
+    with circuit_for(strict[0]).attempt() if circuit_for else nullcontext():
+        output = generate(*strict, stage, {k:v.decode("utf-8-sig") for k,v in history.items()}, context)
     with db:
         db.execute("BEGIN IMMEDIATE")
         saved = existing()
@@ -116,6 +179,19 @@ def receive(db, run, stage, token, body, generate=model_write):
         db.execute("INSERT INTO requests VALUES (?,?,?)", (run, stage, request_hash))
         db.execute("INSERT INTO events VALUES (?,?,?,?,?)", (run, stage, int(time.time()), digest(output), output))
     return output
+
+
+class ClassroomServer(ThreadingHTTPServer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.circuits = {}
+        self.circuits_lock = threading.Lock()
+
+    def circuit_for(self, model):
+        with self.circuits_lock:
+            if model not in self.circuits:
+                self.circuits[model] = ModelCircuit()
+            return self.circuits[model]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -129,10 +205,14 @@ class Handler(BaseHTTPRequestHandler):
             if len(data) != size:
                 raise ValueError("文件传输中断")
             with closing(connect(self.server.database)) as db:
-                result = receive(db, run, stage, self.headers.get("Authorization", "").removeprefix("Bearer "), data)
+                result = receive(db, run, stage, self.headers.get("Authorization", "").removeprefix("Bearer "), data, circuit_for=self.server.circuit_for)
             self.send_response(200)
             self.end_headers()
             self.wfile.write(result)
+        except CircuitOpen as exc:
+            self.send_response(503)
+            self.send_header("Retry-After", str(exc.retry_after))
+            self.end_headers()
         except (ValueError, PermissionError) as exc:
             self.send_error(403 if isinstance(exc, PermissionError) else 400, explain=str(exc))
         except Exception:
@@ -183,10 +263,12 @@ def main():
                 else:
                     print(data.decode())
         except urllib.error.HTTPError as exc:
+            if exc.code == 503 and exc.headers.get("Retry-After"):
+                raise SystemExit(f"模型暂不可用，请在 {exc.headers['Retry-After']} 秒后重试原文件")
             raise SystemExit(f"提交失败 HTTP {exc.code}，请核对阶段顺序、凭证和文件")
         return
     if args.cmd == "serve":
-        with ThreadingHTTPServer((args.host, args.port), Handler) as service:
+        with ClassroomServer((args.host, args.port), Handler) as service:
             service.database = args.db
             service.serve_forever()
         return

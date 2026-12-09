@@ -1,8 +1,8 @@
 # 众生界项目骨架
 
-> **自动生成** | 2026-12-08 09:08 (Asia/Shanghai)
+> **自动生成** | 2026-12-09 09:31 (Asia/Shanghai)
 > **用途**: 供 AI 快速认知项目结构，不含实现细节
-> **覆盖**: 190 个文件 / 165 个类 / 549 个函数
+> **覆盖**: 190 个文件 / 168 个类 / 550 个函数
 > **更新**: git pre-commit hook 自动触发（.py 变更时重新生成）
 
 ---
@@ -2981,8 +2981,21 @@
 ### `tools/classroom_evidence.py`
 > 课堂章节留证。仅用 Python 标准库，数据库只在教师机上打开。
 
+**class CircuitOpen((Exception))**
+  - `__init__(self, retry_after)`
+
+**class ModelCircuit**
+  _每个模型独立计数；一轮故障恢复期间只允许一个探测请求。_
+  - `__init__(self, threshold=3, cooldown=30, clock=time.monotonic)`
+
+**class ClassroomServer((ThreadingHTTPServer))**
+  - `__init__(self, *args, **kwargs)`
+  - `circuit_for(self, model)`
+
 **class Handler((BaseHTTPRequestHandler))**
   - `do_POST(self)`
+
+- `def next_stage(completed)`
 
 - `def digest(data)`
 
@@ -2994,7 +3007,7 @@
 
 - `def model_write(model, workflow, stage, history, context)`
 
-- `def receive(db, run, stage, token, body, generate=model_write)`
+- `def receive(db, run, stage, token, body, generate=model_write, circuit_for=None)`
 
 - `def verify(db, run, file)`
 
