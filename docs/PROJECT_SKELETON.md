@@ -1,8 +1,8 @@
 # 众生界项目骨架
 
-> **自动生成** | 2026-12-09 09:31 (Asia/Shanghai)
+> **自动生成** | 2026-12-09 09:39 (Asia/Shanghai)
 > **用途**: 供 AI 快速认知项目结构，不含实现细节
-> **覆盖**: 190 个文件 / 168 个类 / 550 个函数
+> **覆盖**: 191 个文件 / 168 个类 / 554 个函数
 > **更新**: git pre-commit hook 自动触发（.py 变更时重新生成）
 
 ---
@@ -3010,6 +3010,17 @@
 - `def receive(db, run, stage, token, body, generate=model_write, circuit_for=None)`
 
 - `def verify(db, run, file)`
+
+- `def main()`
+
+### `tools/classroom_zip.py`
+> 本地打包或检查一阶段作业。只读取约定的四份材料。
+
+- `def checked(data, name)`
+
+- `def pack(folder, output)`
+
+- `def check(path)`
 
 - `def main()`
 
