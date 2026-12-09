@@ -124,7 +124,7 @@ python -m pytest tests/test_chapter_outline_parser.py tests/test_constraint_libr
 
 ### 2026-12-09 · 一阶段作业本地打包
 
-学生用自己的助手分阶段保存材料，最后只提交一个 ZIP。新增[收作业与批阅说明](docs/课堂工作流留证.md)和本地打包检查工具。
+学生用自己的助手分阶段保存材料，最后只提交一个 ZIP。考核题中提供构思填空、初稿阅读方法和修改回复示例。新增[收作业与批阅说明](docs/课堂工作流留证.md)和本地打包检查工具。
 
 ### 2026-12-08 · Windows 本机安装实训
 
