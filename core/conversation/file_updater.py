@@ -230,7 +230,7 @@ class FileUpdater:
                 print(f"[WARN] 模型路径未配置，跳过向量同步")
                 # 仍然记录日志，只是不做实际同步
                 self._log_vectorstore_update(collection, data)
-                return True
+                return False
 
             try:
                 from core.config_loader import get_device
@@ -258,7 +258,7 @@ class FileUpdater:
                     import uuid
 
                     point = PointStruct(
-                        id=str(uuid.uuid4()),
+                        id=str(uuid.uuid5(uuid.NAMESPACE_URL, collection + text_content)),
                         vector={"dense": dense_vector},
                         payload={
                             "content": text_content,
@@ -269,13 +269,17 @@ class FileUpdater:
                     )
 
                     # 上传
-                    client.upsert(collection_name=collection, points=[point])
+                    client.upsert(collection_name=collection, points=[point], wait=True)
+                    if not client.retrieve(collection, ids=[point.id]):
+                        return False
                     print(f"[OK] 已同步到 {collection}")
                 else:
-                    print(f"[WARN] 嵌入生成返回空结果")
+                    return False
 
             except Exception as embed_error:
                 print(f"[WARN] 嵌入生成失败: {embed_error}，记录日志但不同步")
+                self._log_vectorstore_update(collection, data)
+                return False
 
             # 记录日志
             self._log_vectorstore_update(collection, data)

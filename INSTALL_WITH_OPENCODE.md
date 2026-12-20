@@ -1,5 +1,7 @@
 # 让自己的 AI 助手安装众生界
 
+**[第 4～7 次上机 · 自己找书、清洗入库、让两位写手试写](docs/实训一_从网上找书到多智能体写作.md)**
+
 打开 OpenCode、WorkBuddy、Codex 或 Claude Code，选择本机文件夹（例如“文档/小说实训”），把这段话发给它。第一次使用时，允许它在这个文件夹中操作文件、运行终端。
 
 ```text
@@ -36,8 +38,8 @@ $py = ./tools/classroom.ps1 python
 3. **启动 WSL 2 和 Docker。** 执行 `wsl --status`、`wsl --version` 和 `docker version`。WSL 缺失时发起安装，已有旧版则更新；涉及管理员授权和重启时按下面的断点规则处理。Docker Desktop 缺失时可先核实 winget 包 `Docker.DockerDesktop` 再安装，或打开指导书的官方安装器。启动 Docker Desktop，等引擎就绪，再检查 Server 并运行 hello-world。Docker CLI 可用但没有 Server 时查引擎、WSL 状态；镜像拉取失败时单独诊断网络或加载老师提供的镜像包。
 4. **建立学生自己的数据库。** 先列出容器、端口、挂载卷和现有集合。已有个人课堂实例就启动并读回版本；全新电脑按指导书创建命名卷和 Qdrant 容器。已有实例归属不明时另建个人容器，使用独立命名卷和空闲本机端口。把实际地址贯穿后续配置、入库和查询。通过 HTTP 读到版本和集合列表才算服务就绪。
 5. **安装能在本机运行的推理环境。** 先检测显卡和驱动。可用 NVIDIA 显卡按指导书选兼容 CUDA 构建，否则走 CPU 路线；驱动需要人工安装时说明 CPU 可先完成实训。用项目解释器安装 torch 和 requirements.txt，运行 pip check，并实际创建测试张量。记录 torch 版本和实际设备。GPU 安装失败时说明具体原因，若改用 CPU 要在验收单标明。
-6. **装好模型并保存能跨重启使用的配置。** 检查磁盘余量和已有模型文件，优先复用有效 BGE-M3。本机没有则按指导书执行官方模型下载命令，失败可续传或使用老师的离线包。备份已有配置，按本机目录填写 config.json，把 paths.project_root 改成实际仓库目录，检查 paths.techniques_dir、缓存和临时目录。数据库 host、port、url 三处一致，model.model_path 和 model.embedding.model_path 指向同一权重目录。核对 NOVEL_PROJECT_ROOT、BGE_M3_MODEL_PATH、NOVEL_MODEL_PATH，避免沿用其他项目的临时覆盖。禁止把个人配置提交到 Git。依赖和配置就绪后执行 `& $py -m core --help` 和 `& $py -m core switch-world --list`。清除安装过程中设置的临时模型路径覆盖，使用配置离线编码一句中文，确认得到 1024 维向量。导入报错时先核对运行的是否为项目解释器，再查具体缺包；路径错误时定位实际包含权重和 tokenizer.json 的目录。
-7. **用真实查询收尾。** 运行 `./tools/classroom.ps1 doctor` 复查，确认实际端口与自己的容器映射一致。数据库不可达不能视为空库。只在刚刚核实的个人新空库中，用仓库附带的“课堂伏笔.md”按指导书入库；现有技法集合直接做只读检索，同步器会重建同名集合。用 HTTP 查 points_count，再用项目 CLI 查询“借书证伏笔”。新库须命中“让借书证成为伏笔”；已有库改用该库已知标题或关键词并记录命中。若只得到空列表，依次检查地址和集合、点数、模型路径及查询输出，修复后重新查询。
+6. **装好模型并保存能跨重启使用的配置。** 检查磁盘余量和已有模型文件，优先复用有效 BGE-M3。本机没有则按指导书执行官方模型下载命令，失败可续传或使用老师的离线包。新副本必须先按学生指导书运行 tools.course_setup 预览并在确认个人空库后 --apply，勿事先手改 config.json。已有项目不得初始化，另用练习副本。核对 config.json，把 paths.project_root 改成实际仓库目录，检查 paths.techniques_dir、缓存和临时目录。数据库 host、port、url 三处一致，model.model_path 和 model.embedding.model_path 指向同一权重目录。核对 NOVEL_PROJECT_ROOT、BGE_M3_MODEL_PATH、NOVEL_MODEL_PATH，避免沿用其他项目的临时覆盖。禁止把个人配置提交到 Git。依赖和配置就绪后执行 `& $py -m core --help` 和 `& $py -m core switch-world --list`。清除安装过程中设置的临时模型路径覆盖，使用配置离线编码一句中文，确认得到 1024 维向量。导入报错时先核对运行的是否为项目解释器，再查具体缺包；路径错误时定位实际包含权重和 tokenizer.json 的目录。
+7. **用真实查询收尾。** 运行 `./tools/classroom.ps1 doctor` 复查，确认实际端口与自己的容器映射一致。数据库不可达不能视为空库。只在刚刚核实的个人新空库中，用仓库附带的“课堂伏笔.md”按指导书入库；现有技法集合直接做只读检索，禁止向共享库写样例。用 HTTP 查 points_count，再用项目 CLI 查询“借书证伏笔”。新库须命中“让借书证成为伏笔”；已有库改用该库已知标题或关键词并记录命中。若只得到空列表，依次检查地址和集合、点数、模型路径及查询输出，修复后重新查询。
 
 **第一周安装验收**　个人新库导入一条课堂技法后，能查到《让借书证成为伏笔》即可。不要把 `python -m core validate --all` 当作安装门槛。该命令还检查哲学与社会设定、完整向量库和案例来源，仅装课堂样例时这三项会失败。未导入评分标准库时，请助手直接阅读初稿并引用原句给建议，不能声称已完成数据库自动评分。无需为交作业补齐整套资料。
 

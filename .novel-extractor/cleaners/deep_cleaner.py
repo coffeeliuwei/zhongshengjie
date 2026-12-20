@@ -379,7 +379,21 @@ class DeepCleaner:
         if not text:
             return text
 
+        # Fixed-width ebook exports can break every sentence into many short lines.
         lines = text.split("\n")
+        short = [line for line in lines if line.strip()]
+        if len(short) >= 10 and sum(22 <= len(t) <= 48 for t in short) >= len(short) * 0.6:
+            joined = []
+            for line in lines:
+                if (joined and joined[-1].strip() and line.strip() and not line[0].isspace()
+                        and not line.startswith(("第", "章", "---"))
+                        and not joined[-1].startswith(("第", "---"))
+                        and not joined[-1].endswith(("。", "！", "？", "”", "」"))
+                        and len(joined[-1]) < 460):
+                    joined[-1] += line
+                else:
+                    joined.append(line)
+            lines = joined
         aligned_lines = []
         paragraphs_aligned = 0
         prev_was_empty = True

@@ -47,8 +47,10 @@ def save_lsh(lsh: MinHashLSH, cache: Dict[str, MinHash], path: Path) -> None:
     """保存 LSH 紟引 + minhash 缓存到 pickle 文件。"""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as f:
+    tmp = path.with_suffix(".pkl.tmp")
+    with tmp.open("wb") as f:
         pickle.dump({"lsh": lsh, "cache": cache}, f, protocol=pickle.HIGHEST_PROTOCOL)
+    tmp.replace(path)
 
 
 def load_lsh(path: Path) -> Tuple[MinHashLSH, Dict[str, MinHash]]:

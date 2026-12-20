@@ -69,7 +69,7 @@ except ImportError as e:
 class NovelCleanPipeline:
     """小说清洗流程管道"""
 
-    def __init__(self):
+    def __init__(self, library=None):
         """初始化清洗管道"""
         # 初始化各模块
         self.validator = NovelValidator()
@@ -78,8 +78,8 @@ class NovelCleanPipeline:
 
         # 获取配置
         self.thresholds = get_quality_thresholds()
-        self.clean_dir = get_clean_dir()
-        self.case_library_dir = get_case_library_dir()
+        self.clean_dir = Path(library) / "clean" if library else get_clean_dir()
+        self.case_library_dir = Path(library) if library else get_case_library_dir()
         self.converted_dir = self.case_library_dir / "converted"
 
         # 确保输出目录存在
@@ -117,14 +117,14 @@ class NovelCleanPipeline:
             "chinese_ratio": 0.0,
             "feature_count": 0,
             "quality_score": 0.0,
-            "retention_rate": 1.0,
+            "retention_rate": 0.0,
             "original_size": 0,
             "cleaned_size": 0,
         }
 
         try:
             # Step 1: 读取文件
-            content = file_path.read_text(encoding="utf-8", errors="ignore")
+            content = file_path.read_text(encoding="utf-8", errors="strict")
             result["original_size"] = len(content)
 
             if not content.strip():
@@ -153,7 +153,7 @@ class NovelCleanPipeline:
             result["cleaned_size"] = len(cleaned.get("text", ""))
 
             # 检查保留率
-            if result["retention_rate"] < 0.5:
+            if not cleaned["is_valid"]:  # DeepCleaner 按百分数统一判断
                 result["status"] = "rejected"
                 result["reason"] = "retention_rate_low"
                 return result
@@ -237,7 +237,12 @@ class NovelCleanPipeline:
             else:
                 self.stats["errors"] += 1
 
-        # 保存日志
+        # Publish only this completed batch, not old rejected files in clean/.
+        manifest = self.clean_dir / "approved.json"
+        approved = [row["file"] for row in self.logs if row["status"] == "accepted"]
+        temp = manifest.with_suffix(".tmp")
+        temp.write_text(json.dumps(approved, ensure_ascii=False), encoding="utf8")
+        temp.replace(manifest)
         self._save_log()
 
         # 显示统计结果
@@ -378,7 +383,9 @@ def main():
         print()
         limit = 10
 
-    pipeline.run(limit=limit, verbose=not args.quiet)
+    stats = pipeline.run(limit=limit, verbose=not args.quiet)
+    if not stats or stats["errors"] or not stats["valid"]:
+        raise SystemExit("没有合格输入或有清洗错误，请检查日志")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@
     python tools/build_all.py                          # 全量入库（断点续跑）
     python tools/build_all.py --status                 # 查看 collection 条数
     python tools/build_all.py --only case,dialogue     # 只跑指定阶段
-    python tools/build_all.py --rebuild                # 强制清数据重跑
+    python tools/build_all.py --rebuild                # 旧参数，案例库禁止原地重建
     python tools/build_all.py --only technique_batch --rebuild
 
 阶段列表：case, extract, technique_batch, dialogue, judicial_cases
@@ -51,11 +51,11 @@ if hasattr(sys.stderr, "reconfigure"):
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config_loader import get_qdrant_url
+from core.config_loader import get_qdrant_url, get_config
 
 QDRANT_URL = get_qdrant_url()
 
-DEFAULT_TECHNIQUE_JSON = "E:/novel_extracted/technique/technique_all.json"
+DEFAULT_TECHNIQUE_JSON = str(PROJECT_ROOT / get_config().get("extractor", {}).get("output_dir", ".novel-extractor/output") / "technique" / "technique_all.json")
 
 STAGES = [
     {
@@ -509,7 +509,7 @@ def main():
   python tools/build_all.py                          # 全量入库（断点续跑）
   python tools/build_all.py --status                 # 查看 collection 条数
   python tools/build_all.py --only case,dialogue     # 只跑指定阶段
-  python tools/build_all.py --rebuild                # 强制清数据重跑
+  python tools/build_all.py --rebuild                # 旧参数，案例库禁止原地重建
   python tools/build_all.py --only technique_batch --rebuild
 
 阶段列表: case, extract, technique_batch, dialogue
@@ -523,7 +523,7 @@ def main():
     parser.add_argument(
         "--rebuild",
         action="store_true",
-        help="强制清数据重跑（默认：断点续跑）",
+        help="旧参数，案例库禁止原地重建（默认：断点续跑）",
     )
     parser.add_argument(
         "--technique-json",
@@ -564,9 +564,9 @@ def main():
     print(f"模式: {'强制重建' if args.rebuild else '断点续跑'}")
 
     # --rebuild 时清除 case 索引文件
-    if args.rebuild and "case" in stages_to_run:
-        print("\n[预处理] 清除 case 旧索引...")
-        clear_case_data()
+    if args.rebuild:
+        print("\n[预处理] 保护 case 旧索引")
+        parser.error("已禁用原地重建。请在独立副本构建并验证后再切换。")
 
     # 执行各阶段
     total_start = datetime.now()
@@ -601,6 +601,8 @@ def main():
     if results and all(results.values()):
         print("\n[DONE] 全部入库完成，当前状态：")
         show_status()
+    else:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

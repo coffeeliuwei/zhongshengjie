@@ -96,33 +96,17 @@ class BaseExtractor(ABC):
         return hashlib.md5(relative_path.encode()).hexdigest()[:12]
 
     def _scan_novels(self) -> Generator[Path, None, None]:
-        """扫描所有小说文件
-        
-        优先使用已转换的txt文件，其次源目录txt，最后 epub/mobi/pdf/docx。
-        用 seen_stems 防止同一本书被多路径重复 yield。
-        """
-        from config import CONVERTED_DIR
-
-        seen_stems: set = set()
-
-        # 1. 优先使用 converted 目录中的已转换 txt
-        if CONVERTED_DIR.exists():
-            for converted_file in sorted(CONVERTED_DIR.glob("*.txt")):
-                seen_stems.add(converted_file.stem)
-                yield converted_file
-
-        # 2. 源目录中的原始 txt（排除已在 converted 中的）
-        for novel_path in NOVEL_SOURCE_DIR.rglob("*.txt"):
-            if novel_path.stem not in seen_stems:
-                seen_stems.add(novel_path.stem)
-                yield novel_path
-
-        # 3. epub / mobi / pdf / docx（排除已有同名 txt 的）
-        for ext in [".epub", ".mobi", ".pdf", ".docx"]:
-            for novel_path in NOVEL_SOURCE_DIR.rglob(f"*{ext}"):
-                if novel_path.stem not in seen_stems:
-                    seen_stems.add(novel_path.stem)
-                    yield novel_path
+        """Only read the last approved batch. Never fall back to unfiltered originals."""
+        from core.config_loader import get_clean_dir
+        root = Path(get_clean_dir()).resolve()
+        manifest = root / "approved.json"
+        if not manifest.is_file():
+            raise FileNotFoundError("请先执行 .novel-extractor/run_clean.py 生成合格清单")
+        for name in json.loads(manifest.read_text(encoding="utf8")):
+            file = (root / name).resolve()
+            if file.parent != root or file.suffix.lower() != ".txt" or not file.is_file():
+                raise ValueError(f"请重新清洗，合格清单有误: {name}")
+            yield file
 
     @staticmethod
     def _read_txt_smart(path: Path) -> Optional[str]:

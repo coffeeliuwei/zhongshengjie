@@ -210,6 +210,10 @@ class TechniqueExtractor:
     def _read_document(self, path: Path) -> str:
         """读取文档内容"""
         try:
+            if path.suffix.lower() == ".epub":
+                from tools.classroom_book import read_book
+                from tools.case_builder import CaseBuilder
+                return read_book(CaseBuilder(), path) or ""
             return path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             try:
@@ -486,8 +490,9 @@ class TechniqueExtractor:
         technique_file = self._write_technique_file(candidate)
 
         # 2. 同步到向量库
-        if technique_file:
-            self._sync_to_vectorstore(candidate)
+        self.saved_file = technique_file
+        if not technique_file or not self._sync_to_vectorstore(candidate):
+            return False
 
         # 3. 清除待确认
         self.pending_technique = None
@@ -516,7 +521,11 @@ class TechniqueExtractor:
 
         # 生成文件名
         safe_name = re.sub(r'[\\/:*?"<>|]', "_", candidate.name)
-        file_path = dimension_dir / f"{safe_name}.md"
+        import hashlib
+        fingerprint = hashlib.sha256(candidate.source_content.encode()).hexdigest()[:16]
+        file_path = dimension_dir / f"{safe_name[:70]}-{fingerprint}.md"
+        if file_path.exists():
+            return file_path if candidate.source_content in file_path.read_text(encoding="utf8") else None
 
         # 生成内容
         content = f"""# {candidate.name}
@@ -549,7 +558,8 @@ class TechniqueExtractor:
 """
 
         try:
-            file_path.write_text(content, encoding="utf-8")
+            with file_path.open("x", encoding="utf-8") as out:
+                out.write(content)
             print(f"[OK] 已创建技法文件: {file_path}")
             return file_path
         except Exception as e:
@@ -593,17 +603,17 @@ class TechniqueExtractor:
             是否成功
         """
         try:
-            from .file_updater import FileUpdater
-
-            updater = FileUpdater(str(self.project_root))
+            from modules.knowledge_base.hybrid_sync_manager import HybridSyncManager
+            updater = HybridSyncManager()
             data = {
                 "name": candidate.name,
                 "dimension": candidate.dimension,
                 "elements": candidate.elements,
                 "applicable_scenes": candidate.applicable_scenes,
                 "content": candidate.source_content,
+                "source_file": self.saved_file.name,
             }
-            return updater.sync_to_vectorstore("writing_techniques_v2", data)
+            return updater.save_candidate(data)
         except Exception as e:
             print(f"[WARN] 向量库同步失败: {e}")
             return False

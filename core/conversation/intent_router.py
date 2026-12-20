@@ -7,6 +7,7 @@ conversation_entry_layer._execute_intent 的 else 分支统一转发到此处。
 设计背景：docs/superpowers/plans/2026-04-15-inspiration-engine.md Task 6.1
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Dict, Any, Optional
 from collections import Counter
@@ -251,6 +252,7 @@ class IntentRouter:
         self, intent: str, entities: Dict[str, Any], user_input: str
     ) -> RoutingResult:
         """从用户输入中提炼技法候选"""
+        self._choices = []
         candidate = self._technique_extractor.extract_from_content(user_input)
         display = (
             self._technique_extractor.format_candidate_for_display(candidate)
@@ -272,25 +274,21 @@ class IntentRouter:
         self, intent: str, entities: Dict[str, Any], user_input: str
     ) -> RoutingResult:
         """从文件路径提炼技法"""
-        file_path = entities.get("file_path", "")
-        if not file_path:
-            return RoutingResult(
-                success=True,
-                message="请告诉我要从哪个文件提炼技法（如：正文/第一章.md）",
-                needs_clarification=True,
-            )
-        candidates = self._technique_extractor.extract_from_file(file_path)
+        paths = entities.get("file_paths") or entities.get("file_path") or []
+        if isinstance(paths, str):
+            paths = [item.strip() for item in paths.split("；") if item.strip()]
+        self._choices = candidates = []
+        lines = []
+        for path in paths:
+            found = self._technique_extractor.extract_from_file(path.strip())
+            lines.append(f"{path} 共 {len(found)} 个候选")
+            for candidate in found:
+                candidates.append(candidate)
+                lines.append(f"{len(candidates)}. {candidate.name} {candidate.source_content[:82]}")
+        self._technique_extractor.pending_technique = None
         if not candidates:
-            return RoutingResult(
-                success=True, message=f"在 {file_path} 中未发现可提炼的技法候选。"
-            )
-        # 将第一个候选存入共享实例，供后续 confirm_technique 使用
-        self._technique_extractor.pending_technique = candidates[0]
-        lines = [f"从 {file_path} 提炼到 {len(candidates)} 个技法候选："]
-        for c in candidates[:5]:
-            c_str = str(c)[:60] if hasattr(c, "__str__") else c.name[:60]
-            lines.append(f"  - {c_str}...")
-        lines.append('\n回复"确认"将第一个候选入库，或"确认第N个"指定。')
+            return RoutingResult(success=True, message="未发现候选，未写入。请检查文件与格式。", data={"candidates_count": 0})
+        lines.append("请回复确认第2个这样的编号，未选内容不会入库。")
         return RoutingResult(
             success=True,
             message="\n".join(lines),
@@ -302,6 +300,18 @@ class IntentRouter:
         self, intent: str, entities: Dict[str, Any], user_input: str
     ) -> RoutingResult:
         """确认技法候选，写入文件并同步到向量库"""
+        choices = getattr(self, "_choices", [])
+        if re.fullmatch("取消候选|全部拒绝", user_input.strip()):
+            self._choices = []
+            self._technique_extractor.pending_technique = None
+            return RoutingResult(success=True, message="已清除候选，未新增写入。")
+        if not choices and re.search(r"第[0-9]+个", user_input):
+            return RoutingResult(success=False, message="没有可选编号，请重新提案。")
+        if choices:
+            match = re.fullmatch(r"确认\s*第?\s*(\d+)\s*个?", user_input.strip())
+            if not match or not 1 <= int(match[1]) <= len(choices):
+                return RoutingResult(success=False, message="请明确一个有效编号，未写入。", needs_clarification=True)
+            self._technique_extractor.pending_technique = choices[int(match[1]) - 1]
         if not self._technique_extractor.pending_technique:
             return RoutingResult(
                 success=True,
@@ -312,22 +322,31 @@ class IntentRouter:
         success = self._technique_extractor.confirm_and_save()
 
         if success:
+            self._choices = []
             return RoutingResult(
                 success=True,
                 message=f"✓ 技法「{candidate_name}」已写入文件并同步到向量库。\n"
-                f"下次创作检索技法时可自动调用。",
+                f"已读回记录，请用独有关键词再做一次写手检索。",
                 data={"confirmed_technique": candidate_name},
             )
         else:
             return RoutingResult(
                 success=False,
-                message=f"技法「{candidate_name}」保存失败，请检查 创作技法/ 目录权限。",
+                message=("文件已保存，向量未确认，请检查模型和数据库后重试。" if getattr(self._technique_extractor, "saved_file", None) else "写文件失败，请核对技法目录。"),
             )
 
     def _handle_modify_technique(
         self, intent: str, entities: Dict[str, Any], user_input: str
     ) -> RoutingResult:
         """修改技法名称"""
+        choices = getattr(self, "_choices", [])
+        match = re.fullmatch(r"修改第([0-9]+)个为([一-鿿a-zA-Z0-9]{1,40})", user_input.strip())
+        if match and 1 <= int(match[1]) <= len(choices):
+            item = choices[int(match[1]) - 1]
+            if getattr(item, "saved_file", None):
+                return RoutingResult(success=False, message="文件已保存，请先核对同步状态。")
+            item.name = match[2]
+            return RoutingResult(success=True, message="候选已改名，尚未写入。" + item.name)
         return RoutingResult(
             success=True,
             message="请告诉我：要修改哪个技法（原名）？改成什么名字？",

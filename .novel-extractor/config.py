@@ -35,19 +35,19 @@ _cfg = _load_config()
 
 # 小说资源目录 —— 从 config.json 的 novel_sources.directories 读取
 _novel_dirs = _cfg.get("novel_sources", {}).get("directories", [])
-NOVEL_SOURCE_DIR = Path(_novel_dirs[0]) if _novel_dirs else Path(r"E:\小说资源")
+NOVEL_SOURCE_DIR = Path(_novel_dirs[0]) if _novel_dirs else PROJECT_DIR / "books"
 
 # 输出目录 —— 从 config.json 的 extractor.output_dir 读取
 EXTRACTOR_DIR = PROJECT_DIR / ".novel-extractor"
-OUTPUT_DIR = Path(_cfg.get("extractor", {}).get("output_dir", r"E:\novel_extracted"))
+OUTPUT_DIR = Path(_cfg.get("extractor", {}).get("output_dir", PROJECT_DIR / ".novel-extractor/output"))
 PROGRESS_DIR = EXTRACTOR_DIR / "progress"
-_case_library_dir = Path(_cfg.get("paths", {}).get("case_library_dir", r"E:\case-library"))
+_case_library_dir = Path(_cfg.get("paths", {}).get("case_library_dir", PROJECT_DIR / ".case-library"))
 CONVERTED_DIR = _case_library_dir / "converted"
 CASE_OUTPUT_DIR = _case_library_dir / "cases"
 
 # mobi 解压临时目录 —— 从 config.json 的 paths.mobi_temp_dir 读取
-# 默认 E:\tmp_mobi，不能放 C 盘（mobi 解压体积大会塞满系统盘）
-MOBI_TEMP_DIR = Path(_cfg.get("paths", {}).get("mobi_temp_dir", r"E:\tmp_mobi"))
+# 解压前核对临时目录所在盘的可用空间
+MOBI_TEMP_DIR = Path(_cfg.get("paths", {}).get("mobi_temp_dir", PROJECT_DIR / ".case-library/tmp_mobi"))
 
 # 向量库路径
 VECTORSTORE_DIR = PROJECT_DIR / ".vectorstore"

@@ -69,6 +69,12 @@ from bge_m3_config import (
 )
 
 
+def stable_id(kind, *values):
+    import uuid
+    import json
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([kind, *values], ensure_ascii=False)))
+
+
 class HybridSyncManager:
     """
     BGE-M3 混合同步管理器
@@ -165,9 +171,8 @@ class HybridSyncManager:
                     self._client.get_collections()  # 测试连接
                     print(f"[OK] 已连接 Docker Qdrant: {self.docker_url}")
                 except Exception as e:
-                    print(f"[!] Docker Qdrant 连接失败: {e}")
-                    print(f"   使用本地存储: {self.qdrant_dir}")
-                    self._client = QdrantClient(path=str(self.qdrant_dir))
+                    self._client = None
+                    raise ConnectionError("目标 Qdrant 不可用，未切换存储") from e
             else:
                 self._client = QdrantClient(path=str(self.qdrant_dir))
         return self._client
@@ -255,8 +260,7 @@ class HybridSyncManager:
         try:
             collections = [c.name for c in client.get_collections().collections]
             if collection_name in collections:
-                print(f"  [删除] 旧 collection: {collection_name}")
-                client.delete_collection(collection_name=collection_name)
+                return True  # 增量写入，保留旧集合
             client.create_collection(
                 collection_name=collection_name,
                 vectors_config={"dense": VectorParams(size=DENSE_VECTOR_SIZE, distance=Distance.COSINE)},
@@ -265,8 +269,7 @@ class HybridSyncManager:
             print(f"  [创建] Collection: {collection_name}")
             return True
         except Exception as e:
-            print(f"  [错误] 创建 Collection 失败: {e}")
-            return False
+            raise RuntimeError(f"无法建立集合 {collection_name}") from e
 
     def _create_hybrid_collection(self, collection_name: str) -> bool:
         """
@@ -285,8 +288,7 @@ class HybridSyncManager:
             # 检查是否已存在
             collections = [c.name for c in client.get_collections().collections]
             if collection_name in collections:
-                print(f"  [删除] 旧 Collection: {collection_name}")
-                client.delete_collection(collection_name=collection_name)
+                return True  # 增量写入，保留旧集合
 
             # 创建新 Collection
             client.create_collection(
@@ -297,15 +299,14 @@ class HybridSyncManager:
             print(f"  [创建] Collection: {collection_name}")
             return True
         except Exception as e:
-            print(f"  [错误] 创建 Collection 失败: {e}")
-            return False
+            raise RuntimeError(f"无法建立集合 {collection_name}") from e
 
-    def sync_all(self, rebuild: bool = True) -> Dict[str, int]:
+    def sync_all(self, rebuild: bool = False) -> Dict[str, int]:
         """
         同步所有数据
 
         Args:
-            rebuild: 是否重建 Collection
+            rebuild: 兼容旧参数，始终保留已有集合
 
         Returns:
             各数据源同步数量
@@ -329,7 +330,7 @@ class HybridSyncManager:
 
         return results
 
-    def sync_novel_settings(self, rebuild: bool = True) -> int:
+    def sync_novel_settings(self, rebuild: bool = False) -> int:
         """同步小说设定"""
         print("\n" + "=" * 60)
         print("[同步小说设定] BGE-M3 混合检索模式")
@@ -400,7 +401,7 @@ class HybridSyncManager:
                 props_json = props_json[:8000]
 
             point = PointStruct(
-                id=i,
+                id=stable_id(collection_name, name),
                 vector={
                     "dense": dense_vec,
                     "colbert": colbert_list,
@@ -426,7 +427,26 @@ class HybridSyncManager:
         print(f"  [OK] 已同步 {len(points)} 条小说设定")
         return len(points)
 
-    def sync_techniques(self, rebuild: bool = True) -> int:
+    def save_candidate(self, data):
+        """Persist a single approved item with the same vectors as normal writer search."""
+        key = COLLECTION_NAMES["writing_techniques"]
+        if not self._create_hybrid_collection(key):
+            return False
+        payload = dict(data, source="conversation_update", word_count=len(data["content"]),
+                       writer=self.WRITER_MAP.get(data["dimension"], "未知"))
+        vec = self._encode_batch([data["content"]])
+        weights = vec["lexical_weights"][0]
+        uid = stable_id(key, data["name"], data["content"])
+        point = PointStruct(id=uid, payload=payload, vector={
+            "dense": vec["dense_vecs"][0].tolist(),
+            "colbert": vec["colbert_vecs"][0].tolist(),
+            "sparse": SparseVector(indices=list(weights), values=list(weights.values())),
+        })
+        self._upload_points(key, [point])
+        found = self._get_client().retrieve(key, ids=[uid], with_payload=True)
+        return bool(found and found[0].payload.get("content") == data["content"])
+
+    def sync_techniques(self, rebuild: bool = False) -> int:
         """同步创作技法"""
         print("\n" + "=" * 60)
         print("[同步创作技法] BGE-M3 混合检索模式")
@@ -528,7 +548,7 @@ class HybridSyncManager:
                 )
 
             point = PointStruct(
-                id=i,
+                id=stable_id(collection_name, tech["source_file"], tech["name"], tech["full_content"]),
                 vector={
                     "dense": dense_vec,
                     "colbert": colbert_list,
@@ -554,7 +574,7 @@ class HybridSyncManager:
         print(f"  [OK] 已同步 {len(points)} 条创作技法")
         return len(points)
 
-    def sync_cases(self, rebuild: bool = True) -> int:
+    def sync_cases(self, rebuild: bool = False) -> int:
         """同步案例库"""
         print("\n" + "=" * 60)
         print("[同步案例库] BGE-M3 混合检索模式")
@@ -647,7 +667,7 @@ class HybridSyncManager:
 
                 content = case.get("content", "")
                 point = PointStruct(
-                    id=idx,
+                    id=stable_id(collection_name, case.get("novel_name"), content),
                     vector={
                         "dense": dense_vec,
                         "colbert": colbert_list,
@@ -679,7 +699,7 @@ class HybridSyncManager:
     def sync_technique_json(
         self,
         json_path: Optional[str] = None,
-        rebuild: bool = True,
+        rebuild: bool = False,
     ) -> int:
         """
         直接从 technique_all.json 同步 批量提炼技法到 writing_techniques_batch_v1。
@@ -689,7 +709,7 @@ class HybridSyncManager:
 
         Args:
             json_path: technique_all.json 路径，None 时从 config.json 自动推断
-            rebuild:   是否重建 Collection（默认 True）
+            rebuild:   兼容旧参数，始终保留已有集合
         """
         print("\n" + "=" * 60)
         print("[同步批量技法 JSON] BGE-M3 混合检索模式")
@@ -702,10 +722,10 @@ class HybridSyncManager:
                 with open(cfg_file, "r", encoding="utf-8") as _f:
                     _cfg = json.load(_f)
                 output_dir = _cfg.get("extractor", {}).get(
-                    "output_dir", "E:/novel_extracted"
+                    "output_dir", str(self.project_dir / ".novel-extractor/output")
                 )
             except Exception:
-                output_dir = "E:/novel_extracted"
+                output_dir = str(self.project_dir / ".novel-extractor/output")
             resolved_path = Path(output_dir) / "technique" / "technique_all.json"
         else:
             resolved_path = Path(json_path)
@@ -733,12 +753,6 @@ class HybridSyncManager:
 
         # 创建 Collection（重建）
         collection_name = COLLECTION_NAMES["writing_techniques_batch"]
-        if rebuild:
-            client = self._get_client()
-            existing = [c.name for c in client.get_collections().collections]
-            if collection_name in existing:
-                client.delete_collection(collection_name)
-                print(f"  [删除] 旧 collection: {collection_name}")
         if not self._create_lite_collection(collection_name):
             return 0
 
@@ -784,7 +798,7 @@ class HybridSyncManager:
                 full_content = texts[i]
 
                 point = PointStruct(
-                    id=idx,
+                    id=stable_id(collection_name, source_file, full_content),
                     vector={
                         "dense": dense_vec,
                         "sparse": SparseVector(
@@ -818,7 +832,7 @@ class HybridSyncManager:
 
         for j in range(0, len(points), batch_size):
             batch = points[j : j + batch_size]
-            client.upsert(collection_name=collection_name, points=batch)
+            client.upsert(collection_name=collection_name, points=batch, wait=True)
             print(f"    上传: {min(j + batch_size, len(points))}/{len(points)}")
 
     def _build_entity_text(self, name: str, props: Dict) -> str:
@@ -907,7 +921,7 @@ if __name__ == "__main__":
         default="all",
         help="同步目标（technique-json: 直接从 technique_all.json 同步）",
     )
-    parser.add_argument("--rebuild", action="store_true", help="重建 Collection")
+    parser.add_argument("--rebuild", action="store_true", help="兼容旧命令，重新编码并合并，不删除已有集合")
     parser.add_argument(
         "--json-path",
         default=None,

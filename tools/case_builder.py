@@ -906,7 +906,7 @@ def _mobi_to_txt(task: tuple) -> str:
             content = None
 
         if content:
-            dest.write_text(content, encoding="utf-8")
+            dest.write_text(content.replace("\r\n", "\n").replace("\r", "\n"), encoding="utf-8")
             return "ok"
         return "fail"
 
@@ -1284,6 +1284,11 @@ python case_builder.py --sync
                 if html:
                     if isinstance(html, bytes):
                         html = html.decode("utf-8", errors="ignore")
+                    from bs4 import BeautifulSoup
+                    paragraphs = BeautifulSoup(html, "html.parser").find_all("p")
+                    if paragraphs:
+                        parts.extend(t.get_text(strip=True) for t in paragraphs)
+                        continue
                     text = re.sub(r"<[^>]+>", "", html)
                     text = re.sub(r"\s+", " ", text).strip()
                     if text:
@@ -1389,6 +1394,7 @@ python case_builder.py --sync
         SUPPORTED = {".txt", ".epub", ".mobi", ".pdf", ".docx"}
 
         # 收集所有待转换文件，mobi 单独分组
+        destinations = {}
         todo_other: List[Path] = []
         todo_mobi: List[Path] = []
         for source_dir in dirs:
@@ -1398,6 +1404,9 @@ python case_builder.py --sync
                 if fp.suffix.lower() not in SUPPORTED:
                     continue
                 dest = self.converted_dir / f"{fp.stem}.txt"
+                if dest in destinations and destinations[dest] != fp:
+                    raise ValueError(f"请先区分同名书籍，未覆盖文件：{dest.name}")
+                destinations[dest] = fp
                 if dest.exists():
                     continue
                 if fp.suffix.lower() == ".mobi":
@@ -1455,7 +1464,7 @@ python case_builder.py --sync
             else:
                 content = self._read_novel(fp)
             if content:
-                dest.write_text(content, encoding="utf-8")
+                dest.write_text(content.replace("\r\n", "\n").replace("\r", "\n"), encoding="utf-8")
                 return "ok", fp.name, "", enc, ratio
             return "fail", fp.name, "内容为空或解析失败", enc, ratio
 
@@ -1499,7 +1508,25 @@ python case_builder.py --sync
                         print(f"    进度: {done}/{total}，成功 {ok}，失败 {fail}")
 
         print(f"\n转换完成: {ok} 成功, {fail} 失败")
-        return True
+        return fail == 0
+
+    def _approved_books(self):
+        """Only yield accepted outputs from this run. Never scan stale clean files."""
+        import sys
+        extractor = str(Path(__file__).resolve().parents[1] / ".novel-extractor")
+        if extractor not in sys.path:
+            sys.path.insert(0, extractor)
+        from run_clean import NovelCleanPipeline
+
+        pipeline = NovelCleanPipeline(None if self.case_library_dir.resolve() == get_case_library_dir().resolve() else self.case_library_dir)
+        for source in sorted(self.converted_dir.glob("*.txt")):
+            result = pipeline.clean_single(source)
+            if result["status"] == "error":
+                raise RuntimeError(f"{source.name}: {result['reason']}")
+            if result["status"] == "accepted":
+                yield pipeline.clean_dir / source.name
+            else:
+                print(f"[过滤] {source.name}: {result['reason']}")
 
     def extract_cases(
         self,
@@ -1534,7 +1561,7 @@ python case_builder.py --sync
         except Exception as e:
             print(f"    [Q3/Q4] BGE-M3 加载失败，跳过边界验证和语义校验: {e}")
 
-        novel_files = list(self.converted_dir.glob("*.txt"))
+        novel_files = list(self._approved_books())
         if not novel_files:
             print("    ✗ 未找到转换后的小说文件，请先运行 --convert")
             return False
@@ -1542,10 +1569,10 @@ python case_builder.py --sync
         print(f"    小说文件: {len(novel_files)} 本")
         print(f"    提取限制: {limit if limit > 0 else '无限制'} 条")
 
-        progress_dir = self.converted_dir / ".extract_progress"
+        progress_dir = self.case_library_dir / ".clean_extract_progress"
         progress_dir.mkdir(parents=True, exist_ok=True)
 
-        partial_path = self.case_library_dir / "extract_partial.jsonl"
+        partial_path = self.case_library_dir / "clean_extract_partial.jsonl"
         all_cases: List[Case] = []
         if partial_path.exists():
             print("    [恢复] 加载上次中断的部分结果...")
@@ -1563,11 +1590,12 @@ python case_builder.py --sync
         _cases_at_last_save = len(all_cases)
         _novels_since_save = 0
 
+        failed_books = []
         for i, novel_file in enumerate(novel_files):
             if limit > 0 and len(all_cases) >= limit:
                 break
 
-            novel_id = hashlib.md5(novel_file.stem.encode()).hexdigest()[:12]
+            novel_id = hashlib.sha256(novel_file.name.encode() + novel_file.read_bytes()).hexdigest()[:24]
             processed_marker = progress_dir / f".processed_{novel_id}"
             if processed_marker.exists():
                 continue
@@ -1686,9 +1714,8 @@ python case_builder.py --sync
                     # 无 BGE-M3，直接取 Q1/Q2 结果
                     all_cases.extend(c for _, _, c in raw)
 
-                processed_marker.touch()
                 _novels_since_save += 1
-                if _novels_since_save >= 200:
+                if _novels_since_save >= 1:
                     _new = all_cases[_cases_at_last_save:]
                     if _new:
                         with partial_path.open("a", encoding="utf-8") as _f:
@@ -1698,7 +1725,7 @@ python case_builder.py --sync
                                 )
                         _cases_at_last_save = len(all_cases)
                     _novels_since_save = 0
-                    print(f"    [断点保存] 累计 {len(all_cases)} 条，进度已保存")
+                    processed_marker.touch()
 
                 if (i + 1) % 10 == 0:
                     print(
@@ -1706,6 +1733,7 @@ python case_builder.py --sync
                     )
 
             except Exception as e:
+                failed_books.append(novel_file.name)
                 print(f"    ✗ {novel_file.name}: {e}")
 
         print(f"\n提取完成: {len(all_cases)} 条案例")
@@ -1717,14 +1745,23 @@ python case_builder.py --sync
                 for _c in _remaining:
                     _f.write(json.dumps(asdict(_c), ensure_ascii=False) + "\n")
 
+        if failed_books:
+            raise RuntimeError(f"有 {len(failed_books)} 本未完成，保留断点")
+
         # MinHash LSH 近重复过滤（跨运行持久化）
-        all_cases, dedup_stats = self._filter_near_duplicates(all_cases)
+        if not all_cases:
+            print("没有新的合格案例，保留已有索引")
+            return True
+        all_cases, dedup_stats = self._filter_near_duplicates(all_cases, persist=False)
         print(
             f"\n[去重] 保留 {dedup_stats['kept']} 条，跳过近重复 {dedup_stats['skipped']} 条"
         )
 
         # 保存案例
         self._save_cases(all_cases)
+        from tools.dedup_utils import save_lsh
+        save_lsh(*self._pending_index)
+        del self._pending_index
 
         # 更新索引
         self._update_index(all_cases)
@@ -2081,6 +2118,7 @@ python case_builder.py --sync
         self,
         cases: "List[Case]",
         index_path: Optional[Path] = None,
+        persist: bool = True,
     ) -> "tuple[List[Case], Dict[str, int]]":
         """用 MinHash LSH 过滤近重复案例，并把新增案例写入持久化索引。
 
@@ -2113,7 +2151,10 @@ python case_builder.py --sync
             cache[case.case_id] = m
             kept.append(case)
 
-        save_lsh(lsh, cache, index_path)
+        if persist:
+            save_lsh(lsh, cache, index_path)
+        else:
+            self._pending_index = (lsh, cache, index_path)
         return kept, {"kept": len(kept), "skipped": skipped}
 
     def _save_cases(self, cases: List[Case]):
@@ -2149,16 +2190,15 @@ python case_builder.py --sync
             "updated": datetime.now().strftime("%Y-%m-%d"),
         }
 
-        for case in cases:
-            # 按场景统计
-            if case.scene_type not in index["by_scene"]:
-                index["by_scene"][case.scene_type] = 0
-            index["by_scene"][case.scene_type] += 1
-
-            # 按题材统计
-            if case.genre not in index["by_genre"]:
-                index["by_genre"][case.genre] = 0
-            index["by_genre"][case.genre] += 1
+        index["total"] = 0
+        for meta in self.cases_dir.glob("*/*.json"):
+            record = json.loads(meta.read_text(encoding="utf8"))
+            if not isinstance(record, dict) or not record.get("case_id"):
+                continue
+            index["total"] += 1
+            for field, group in (("scene_type", "by_scene"), ("genre", "by_genre")):
+                key = record.get(field, "未知")
+                index[group][key] = index[group].get(key, 0) + 1
 
         with open(self.index_file, "w", encoding="utf-8") as f:
             json.dump(index, f, indent=2, ensure_ascii=False)
@@ -2282,34 +2322,18 @@ python case_builder.py --sync
         print(f"    连接 Qdrant: {self.qdrant_url}")
         client = QdrantClient(url=self.qdrant_url, timeout=60)
 
-        # --skip-existing：条数一致则跳过
-        if skip_existing:
-            try:
-                existing = [c.name for c in client.get_collections().collections]
-                if self.collection_name in existing:
-                    info = client.get_collection(self.collection_name)
-                    if info.points_count == total:
-                        print(f"    [跳过] 已同步 {total:,} 条，条数一致")
-                        return True
-                    print(
-                        f"    [重建] Qdrant {info.points_count:,} 条 ≠ 本地 {total:,} 条，重建"
-                    )
-            except Exception as e:
-                print(f"    [警告] 无法检查已有条数（{e}），继续")
-
-        # 建/重建 collection，上传期间禁用 HNSW（避免越写越慢）
+        # 同样的点数不代表内容相同。按稳定 case_id 更新，不删除或重建已有集合。
         existing = [c.name for c in client.get_collections().collections]
-        if self.collection_name in existing:
-            client.delete_collection(self.collection_name)
-        client.create_collection(
-            collection_name=self.collection_name,
-            vectors_config={
-                "dense": VectorParams(size=1024, distance=Distance.COSINE),
-            },
-            sparse_vectors_config={"sparse": SparseVectorParams()},
-            optimizers_config=OptimizersConfigDiff(indexing_threshold=0),
-        )
-        print(f"    [创建] {self.collection_name}（上传期间禁用 HNSW）")
+        if self.collection_name not in existing:
+            client.create_collection(
+                collection_name=self.collection_name,
+                vectors_config={
+                    "dense": VectorParams(size=1024, distance=Distance.COSINE),
+                },
+                sparse_vectors_config={"sparse": SparseVectorParams()},
+                optimizers_config=OptimizersConfigDiff(indexing_threshold=0),
+            )
+            print(f"    [创建] {self.collection_name}（上传期间禁用 HNSW）")
 
         # 加载模型
         print("\n加载 BGE-M3 模型...")
@@ -2401,10 +2425,8 @@ python case_builder.py --sync
                 synced += pending_count
 
         # 恢复 HNSW 阈值，触发后台索引构建
-        client.update_collection(
-            collection_name=self.collection_name,
-            optimizer_config=OptimizersConfigDiff(indexing_threshold=20000),
-        )
+        if self.collection_name not in existing:
+            client.update_collection(collection_name=self.collection_name, optimizer_config=OptimizersConfigDiff(indexing_threshold=20000))
         print(f"\n  [索引] HNSW 后台构建已触发")
 
         elapsed = time.time() - t0
@@ -2671,7 +2693,7 @@ def main():
         help="embedding 推理 batch size（GPU 建议 128）",
     )
     parser.add_argument(
-        "--skip-existing", action="store_true", help="sync 时条数一致则跳过重建"
+        "--skip-existing", action="store_true", help="兼容旧命令，按案例 ID 合并"
     )
     parser.add_argument("--min-cluster-size", type=int, default=10, help="最小聚类大小")
     parser.add_argument("--max-clusters", type=int, default=20, help="最大发现场景数")
@@ -2704,29 +2726,34 @@ def main():
     elif args.all:
         # 一键全流程：convert → extract → sync
         print("=== 一键全流程：convert → extract → sync ===")
-        builder.convert_files(limit=args.limit, workers=args.workers)
-        builder.extract_cases(
+        if not builder.convert_files(limit=args.limit, workers=args.workers):
+            raise SystemExit("转换未全部成功，保留已转换文件")
+        if not builder.extract_cases(
             limit=args.limit,
             scene_types=args.scenes,
             embed_batch=args.embed_batch,
-        )
-        builder.sync_to_vectorstore(
+        ):
+            raise SystemExit(1)
+        if not builder.sync_to_vectorstore(
             batch_size=args.batch_size,
             embed_batch=args.embed_batch,
             skip_existing=args.skip_existing,
-        )
+        ):
+            raise SystemExit(1)
     elif args.scan is not None:  # --scan 被指定（可能有参数也可能没有）
         # 支持有参数和无参数两种方式
         scan_dirs = [Path(d) for d in args.scan] if args.scan else None
         builder.scan_sources(scan_dirs)
     elif args.convert:
-        builder.convert_files(limit=args.limit, workers=args.workers)
+        if not builder.convert_files(limit=args.limit, workers=args.workers):
+            raise SystemExit("转换未全部成功，保留已转换文件")
     elif args.extract:
-        builder.extract_cases(
+        if not builder.extract_cases(
             limit=args.limit,
             scene_types=args.scenes,
             embed_batch=args.embed_batch,
-        )
+        ):
+            raise SystemExit(1)
     elif args.discover:
         builder.discover_new_scenes(
             limit=args.limit or 5000,
@@ -2737,11 +2764,12 @@ def main():
     elif args.apply_discovered:
         builder.apply_discovered_scenes(confidence_threshold=args.confidence)
     elif args.sync:
-        builder.sync_to_vectorstore(
+        if not builder.sync_to_vectorstore(
             batch_size=args.batch_size,
             embed_batch=args.embed_batch,
             skip_existing=args.skip_existing,
-        )
+        ):
+            raise SystemExit(1)
     elif args.status:
         builder.get_status()
     else:

@@ -442,6 +442,7 @@ class IntentClassifier:
         },
         "confirm_technique": {
             "patterns": [
+                r"确认第[0-9]+个",
                 r"确认入库",
                 r"这个技法可以",
                 r"好的入库",
@@ -654,7 +655,13 @@ class IntentClassifier:
         Returns:
             IntentResult: 意图识别结果
         """
-        # 先匹配核心意图（优先级高）
+        # 文件指令包含“提炼技法”，先解析路径，避免当作普通片段。
+        key = "extract_technique_from_file"
+        if key in self._all_intents:
+            match = self._match_patterns(user_input, {key: self._all_intents[key]}, True)
+            if match:
+                return match
+
         result = self._match_patterns(user_input, self.CORE_INTENTS, True)
 
         # 如果核心意图没有匹配，尝试扩展意图

@@ -54,6 +54,9 @@ def diagnose(root=ROOT):
         report("模型文件", ready, "按学生指导书第 5 步补齐权重和分词文件，检查环境变量覆盖")
         host, port = db["qdrant_host"], int(db["qdrant_port"])
         url = f"http://{host}:{port}"
+        if os.getenv("QDRANT_URL", url).rstrip("/") != url:
+            report("地址覆盖", False, "当前终端 QDRANT_URL 与配置不同，暂不访问")
+            return issues
         if host not in ("127.0.0.1", "localhost") or db["qdrant_url"].rstrip("/") != url:
             report("本机地址", False, "核对 database 的主机、端口和 URL，暂不访问")
             return issues

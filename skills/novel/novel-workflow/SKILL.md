@@ -3,6 +3,9 @@ name: novel-workflow
 description: "小说创作工作流 - 单入口自动执行全流程，硬性约束秒级检测，循环到通过阈值。基于Anthropic Harness设计，逐场景创作。"
 ---
 
+**实训一优先规则**　遇到《第十三张借书证》时，先读 docs/实训一_从网上找书到多智能体写作.md。项目技能名为 zhongshengjie- 加上 skills/novel 下的目录名。没有原生技能入口就直接读取对应 SKILL.md，注明顺序执行。只读练习资料，只由主助手经学生确认更新四份作业。不得套用下文作者项目的固定路径、私人记忆、全库同步、角色设定或自动归档。先确认临时参考、提案或入库范围，默认只参考。写作中途保存场景、末句、待定选择，返回后逐项核对，定稿后只给建议。
+
+
 ## 一阶段课堂作业
 
 学生指定[《第十三张借书证》](../../../docs/一阶段实训考核_第十三张借书证.md)时，在本地作业目录保存四个版本材料：阶段 0 结束写入“01-构思.md”；阶段 5.5 改写前保存“02-初稿与建议.md”；收到学生实际回复后写入“03-我的决定.md”；阶段 7 确认后保存“04-定稿.md”。用题目中的 classroom_zip.py 命令打包，向学生返回 ZIP 的完整路径。初稿和学生回复应在各自阶段保存，以便交稿时逐句对照。
@@ -2687,7 +2690,7 @@ novelist-workflow（调度器）
 移植后需要：
 1. 重新启动 Qdrant Docker
 2. 运行 `python -m core kb --sync novel` 同步设定
-3. 运行 `python -m modules.knowledge_base.hybrid_sync_manager --sync technique --rebuild` 同步技法
+3. 运行 `python -m modules.knowledge_base.hybrid_sync_manager --sync technique` 同步技法
 4. 重建知识图谱 `python rebuild_knowledge_graph_v2.py`
 
 ---

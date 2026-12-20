@@ -9,6 +9,9 @@ description: >
   注意：批量外部小说库提炼（case_builder.py）是独立离线任务，不经过本 skill。
 ---
 
+**实训一优先规则**　遇到《第十三张借书证》时，先读 docs/实训一_从网上找书到多智能体写作.md。项目技能名为 zhongshengjie- 加上 skills/novel 下的目录名。没有原生技能入口就直接读取对应 SKILL.md，注明顺序执行。只读练习资料，只由主助手经学生确认更新四份作业。不得套用下文作者项目的固定路径、私人记忆、全库同步、角色设定或自动归档。先确认临时参考、提案或入库范围，默认只参考。写作中途保存场景、末句、待定选择，返回后逐项核对，定稿后只给建议。
+
+
 # [N18d 2026-04-19] P0-4 清理:已核验无死引用,纳入 N18 范围
 # 灵感素材处理工作流（通用）
 
@@ -393,7 +396,7 @@ python -m modules.knowledge_base.sync_manager --target novel
 | PATCH 目标文件类型 | 落盘后必跑的同步命令 | 写入的 Qdrant collection | 备注 |
 |---|---|---|---|
 | `设定/*.md`（含十大势力、技术基础、社会结构等） | `python -m modules.knowledge_base.sync_manager --target novel` | `novel_settings_v2` | sync_manager 内部处理，无需手动改 knowledge_graph.json |
-| `创作技法/**/*.md` | `python -m modules.knowledge_base.hybrid_sync_manager --sync technique --rebuild` | `writing_techniques_v2` | 混合向量(dense+sparse+colbert)，必须用 hybrid_sync_manager |
+| `创作技法/**/*.md` | `python -m modules.knowledge_base.hybrid_sync_manager --sync technique` | `writing_techniques_v2` | 混合向量(dense+sparse+colbert)，必须用 hybrid_sync_manager |
 | `{case_library_dir}/cases/**/*.md` | `python tools/case_builder.py --sync` | `case_library_v2` | `case_library_dir` 从 `config.json → paths.case_library_dir` 读取（默认 `E:/case-library`）；用 `--limit N` 可先小规模试同步 |
 | `总大纲.md` | `python scripts/sync_outlines.py` | `worldview` | 大纲同步到 worldview collection |
 | `章节大纲/*.md` | `python scripts/sync_outlines.py --chapters-only` | `chapter_outlines` | 章节大纲独立 collection |
@@ -406,7 +409,7 @@ python -m modules.knowledge_base.sync_manager --target novel
 
 ```bash
 # 同步技法到 writing_techniques_v2（混合向量：dense + sparse + colbert）
-python -m modules.knowledge_base.hybrid_sync_manager --sync technique --rebuild
+python -m modules.knowledge_base.hybrid_sync_manager --sync technique
 
 # 同步案例到 case_library_v2
 python tools/case_builder.py --sync

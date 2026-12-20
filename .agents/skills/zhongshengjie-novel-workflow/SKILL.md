@@ -5,4 +5,4 @@ description: "众生界项目内使用。小说创作工作流 - 单入口自动
 
 # zhongshengjie-novel-workflow
 
-从仓库根目录读取 [项目工作流定义](../../../skills/novel/novel-workflow/SKILL.md)（`skills/novel/novel-workflow/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前 Codex 会话和仓库提供的等效入口。
+从仓库根目录读取 [项目工作流定义](../../../skills/novel/novel-workflow/SKILL.md)（`skills/novel/novel-workflow/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前助手会话和仓库提供的等效入口。

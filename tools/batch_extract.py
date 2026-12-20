@@ -41,15 +41,14 @@ def log(msg: str):
 
 
 def run_step(label: str, cmd: list, cwd=None) -> bool:
-    """运行一个子步骤，失败时打印警告但不中断整体流程"""
+    """失败时停止，避免处理过期数据"""
     log(label)
     print(f">> {' '.join(str(c) for c in cmd)}\n")
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
     result = subprocess.run(cmd, cwd=cwd or PROJECT_ROOT, env=env)
     if result.returncode != 0:
-        print(f"\n[WARN] {label} 退出码 {result.returncode}，继续下一步")
-        return False
+        raise SystemExit(f"{label} 失败，退出码 {result.returncode}，保留进度。")
     return True
 
 
@@ -74,39 +73,12 @@ def step2_semantic_case(py: str, limit: int = 0):
 
 def step3_dimensions(py: str, limit: int = 0):
     """10维度提炼：technique/角色关系/情感弧/对话风格等"""
-    cmd = [py, str(TOOLS / "unified_extractor.py"), "--force"]
+    clean = [py, str(PROJECT_ROOT / ".novel-extractor/run_clean.py")]
+    run_step("先生成合格书目", clean + (["--limit", str(limit)] if limit else ["--all"]))
+    cmd = [py, str(TOOLS / "unified_extractor.py")]
     if limit:
         cmd += ["--limit", str(limit)]
     run_step("Step 3/6 10维度提炼 (unified_extractor)", cmd)
-
-
-def step3b_cleanup_jsonl():
-    """删除各维度的 JSONL 原始积累文件（_all.json 已保存，JSONL 不再需要）"""
-    from pathlib import Path
-    import sys
-
-    sys.path.insert(0, str(PROJECT_ROOT))
-    try:
-        from core.config_loader import get_config
-
-        output_dir = Path(
-            get_config().get("extractor", {}).get("output_dir", r"E:\novel_extracted")
-        )
-    except Exception:
-        output_dir = Path(r"E:\novel_extracted")
-
-    total_bytes = 0
-    removed = 0
-    for jsonl in output_dir.rglob("*_items.jsonl"):
-        try:
-            total_bytes += jsonl.stat().st_size
-            jsonl.unlink()
-            removed += 1
-        except Exception as e:
-            print(f"  [WARN] 无法删除 {jsonl}: {e}")
-    print(
-        f"[CLEANUP] 删除 {removed} 个 JSONL 文件，释放 {total_bytes / 1024 / 1024 / 1024:.1f} GB"
-    )
 
 
 def step4_scene_discovery(py: str):
@@ -130,13 +102,13 @@ def step5_sync_cases(py: str):
 
 
 def step6_sync_dimensions(py: str):
-    """将 E:\\novel_extracted 各维度 _all.json 向量化并全量重建 Qdrant collections"""
+    """将 E:\\novel_extracted 各维度 _all.json 向量化并增量同步 Qdrant collections"""
     sync_script = PROJECT_ROOT / "tools" / "sync_extracted_to_qdrant.py"
     if not sync_script.exists():
         print("[SKIP] sync_extracted_to_qdrant.py 不存在，跳过维度同步")
         return
 
-    log("Step 6/6 同步维度 → Qdrant (8个维度全量重建)")
+    log("Step 6/6 同步维度 → Qdrant (8个维度增量同步)")
     run_step(
         "Step 6/6 同步维度 → Qdrant",
         [py, str(sync_script)],
@@ -175,7 +147,7 @@ def main():
             step2_semantic_case(py, args.limit)
         if not args.skip_dims:
             step3_dimensions(py, args.limit)
-            step3b_cleanup_jsonl()
+            # 保留断点材料，确认完整性后另行维护
             step4_scene_discovery(py)
 
     step5_sync_cases(py)

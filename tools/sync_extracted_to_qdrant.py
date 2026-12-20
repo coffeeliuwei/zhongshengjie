@@ -2,16 +2,17 @@
 tools/sync_extracted_to_qdrant.py
 将 E:\\novel_extracted\\{dim}\\{dim}_all.json 向量化并同步到 Qdrant
 
-每个 collection 全量重建（删除旧数据 + 重新写入）。
+复用已有集合，按内容标识合并写入。
 
 用法:
     python tools/sync_extracted_to_qdrant.py                     # 同步全部8个维度
     python tools/sync_extracted_to_qdrant.py --dim author_style_v1
     python tools/sync_extracted_to_qdrant.py --dry-run           # 不实际写入，只统计条数
-    python tools/sync_extracted_to_qdrant.py --skip-existing     # 跳过已同步且条数一致的维度
+    python tools/sync_extracted_to_qdrant.py --skip-existing     # 按稳定标识重新合并
 """
 
 import json
+import uuid
 import os
 import sys
 import argparse
@@ -31,7 +32,7 @@ from core.config_loader import get_config, get_device
 
 _cfg = get_config()
 EXTRACTED_OUTPUT_DIR = Path(
-    _cfg.get("extractor", {}).get("output_dir", r"E:\novel_extracted")
+    _cfg.get("extractor", {}).get("output_dir", str(PROJECT_ROOT / ".novel-extractor/output"))
 )
 QDRANT_URL = _cfg.get("database", {}).get("qdrant_url", "http://localhost:6333")
 VECTOR_SIZE = _cfg.get("model", {}).get("vector_size", 1024)
@@ -156,23 +157,20 @@ def embed_batch(model, texts: List[str]) -> List[List[float]]:
     return result["dense_vecs"].tolist()
 
 
-def rebuild_collection(client, collection_name: str) -> None:
-    """删除旧 collection 并重建（仅 dense 1024维 Cosine）"""
+def ensure_collection(client, collection_name: str) -> bool:
+    """复用已有集合或新建（仅 dense 1024维 Cosine）"""
     from qdrant_client.models import VectorParams, Distance, OptimizersConfigDiff
 
     existing = [c.name for c in client.get_collections().collections]
     if collection_name in existing:
-        print(f"  [删除] 旧 collection: {collection_name}")
-        client.delete_collection(collection_name)
-
-    # indexing_threshold=0 禁用 HNSW 自动构建，批量写入期间不触发索引重建
-    # 写完后再统一触发，避免边写边建索引导致速度越来越慢
+        return False
     client.create_collection(
         collection_name=collection_name,
         vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
         optimizers_config=OptimizersConfigDiff(indexing_threshold=0),
     )
     print(f"  [创建] collection: {collection_name}（上传期间禁用 HNSW 索引）")
+    return True
 
 
 def _make_payload(item: Dict, embed_text: str) -> Dict:
@@ -216,21 +214,8 @@ def sync_dimension(
         print(f"  [DRY-RUN] 预计写入 {total} 条，跳过实际操作")
         return total
 
-    # --skip-existing：检查 Qdrant 已有条数，和本地一致则跳过
-    if skip_existing:
-        try:
-            existing = [c.name for c in client.get_collections().collections]
-            if dim_id in existing:
-                info = client.get_collection(dim_id)
-                if info.points_count == total:
-                    print(f"  [跳过] 已同步 {total} 条，条数一致，无需重建")
-                    return total
-                else:
-                    print(f"  [重建] Qdrant 有 {info.points_count} 条，本地 {total} 条，不一致，重建")
-        except Exception as e:
-            print(f"  [警告] 无法检查已有条数（{e}），继续重建")
+    created = ensure_collection(client, dim_id)
 
-    rebuild_collection(client, dim_id)
 
     text_fn = config["text_fn"]
     synced = 0
@@ -277,7 +262,7 @@ def sync_dimension(
 
             points = [
                 PointStruct(
-                    id=batch_start + i + 1,
+                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, dim_id + json.dumps(item, sort_keys=True, ensure_ascii=False))),
                     vector=vec,
                     payload=_make_payload(item, texts[i]),
                 )
@@ -309,10 +294,8 @@ def sync_dimension(
     # 恢复默认 indexing_threshold，触发 Qdrant 后台构建 HNSW 索引
     from qdrant_client.models import OptimizersConfigDiff
     print(f"\n  [索引] 触发 HNSW 构建（后台异步，不阻塞下一维度）...")
-    client.update_collection(
-        collection_name=dim_id,
-        optimizer_config=OptimizersConfigDiff(indexing_threshold=20000),
-    )
+    if created:
+        client.update_collection(collection_name=dim_id, optimizer_config=OptimizersConfigDiff(indexing_threshold=20000))
 
     elapsed = time.time() - t0
     print(f"  [完成] {synced} 条  耗时:{elapsed / 60:.1f}min")
@@ -332,7 +315,7 @@ def main():
     parser.add_argument(
         "--skip-existing",
         action="store_true",
-        help="跳过 Qdrant 中已存在且条数与本地一致的维度（断点重开时使用）",
+        help="兼容旧命令，按内容标识合并",
     )
     parser.add_argument(
         "--upsert-batch",
@@ -368,30 +351,7 @@ def main():
 
     targets = {args.dim: SYNC_DIMENSIONS[args.dim]} if args.dim else SYNC_DIMENSIONS
 
-    # 判断是否所有维度都会被跳过（--skip-existing 时提前检查，避免无意义加载模型）
-    model = None
-    if not args.dry_run:
-        if args.skip_existing:
-            need_sync = []
-            existing_cols = {c.name: c for c in client.get_collections().collections}
-            for dim_id, config in targets.items():
-                source_file = EXTRACTED_OUTPUT_DIR / config["source_dir"] / f"{config['source_dir']}_all.json"
-                if not source_file.exists():
-                    continue
-                with open(source_file, encoding="utf-8") as f:
-                    total = len(json.load(f))
-                if dim_id in existing_cols:
-                    info = client.get_collection(dim_id)
-                    if info.points_count == total:
-                        continue  # 会被跳过
-                need_sync.append(dim_id)
-            if need_sync:
-                print(f"[模型] 需要同步的维度：{need_sync}")
-                model = load_model()
-            else:
-                print("[模型] 所有维度已同步，无需加载模型")
-        else:
-            model = load_model()
+    model = None if args.dry_run else load_model()
 
     total_synced = 0
     t_start = time.time()
