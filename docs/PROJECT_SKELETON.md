@@ -1,8 +1,8 @@
 # 众生界项目骨架
 
-> **自动生成** | 2026-12-20 10:47 (Asia/Shanghai)
+> **自动生成** | 2026-12-20 11:16 (Asia/Shanghai)
 > **用途**: 供 AI 快速认知项目结构，不含实现细节
-> **覆盖**: 192 个文件 / 168 个类 / 557 个函数
+> **覆盖**: 193 个文件 / 168 个类 / 559 个函数
 > **更新**: git pre-commit hook 自动触发（.py 变更时重新生成）
 
 ---
@@ -2975,6 +2975,13 @@
 - `def check_config_values() -> bool`  # 检查 config.json 中的关键字段值是否合理（不只是文件存在）
 
 - `def check_config_loader_importable() -> bool`  # 核心模块是否可导入
+
+- `def main()`
+
+### `tools/classroom_book.py`
+> 单本课堂实验。项目清洗器 + 本地稠密向量，仅使用新建的课堂集合。
+
+- `def read_book(reader, path)`
 
 - `def main()`
 

@@ -3,10 +3,16 @@
 打开 OpenCode、WorkBuddy、Codex 或 Claude Code，选择本机文件夹（例如“文档/小说实训”），把这段话发给它。第一次使用时，允许它在这个文件夹中操作文件、运行终端。
 
 ```text
-请直接操作我的 Windows 电脑，把众生界装到能从本机数据库查出一条技法。请先读取安装任务书 https://raw.githubusercontent.com/coffeeliuwei/zhongshengjie/master/INSTALL_WITH_OPENCODE.md ，按里面“给助手的执行步骤”使用终端完成安装、排错和验收。项目地址是 https://github.com/coffeeliuwei/zhongshengjie.git 。如果链接打不开，先找当前文件夹或老师给的项目 ZIP 里的 INSTALL_WITH_OPENCODE.md。需要我点击授权或重启时，一次告诉我一个动作；我回来后接着做。
+请带我从安装到验证本地技法、导入小书和复查来源。先读本机安装任务书，没有时使用 https://raw.githubusercontent.com/coffeeliuwei/zhongshengjie/master/INSTALL_WITH_OPENCODE.md ，按里面“给助手的执行步骤”使用终端完成安装、排错和验收。项目地址是 https://github.com/coffeeliuwei/zhongshengjie.git 。如果链接打不开，先找当前文件夹或老师给的项目 ZIP 里的 INSTALL_WITH_OPENCODE.md。需要我点击授权或重启时，一次告诉我一个动作；我回来后接着做。
 ```
 
 ## 给助手的执行步骤
+
+《第十三张借书证》按 docs/一阶段实训考核_第十三张借书证.md 第三节保存。先读已有文件，保留构思和技术记录。01 追加“环境验证、架构解释”，02 的使用记录包含“写手、入库对照、检索”，03 保留修改三行并追加“排错复测、改进设计”，04 只存小说。各项按题目分行。先让学生解释软件职责、实验差异和设计，再整理学生原话。只摘录实际运行结果，受阻就写受阻，不能替学生虚构复做或作答。只交这四份文件的一个 ZIP。
+
+学生实训默认使用[上机路线](docs/实训一_48课时上机路线.md)。每步说明用途、让学生预测、执行、展示关键输出，再留一次学生复做。复做不要求重装。学生一次只处理一个检查点。完成技法查询后继续做小书实验，核对原文和命中，再回到写作。学校权限受限时标明待补环节。不要擅自触发全库构建。
+
+配置前先备份，检查 paths 中所有外部盘符、skills_base_path、novel_sources.directories、clean_pipeline、extractor、模型路径及环境变量。练习只用自己的数据目录和仓库内 skills。确认当前项目实际读取的 Qdrant 地址。逐条等待安装命令退出，依赖安装期间 pip check 可能暂时正常，仍须实际导入并查询。
 
 你是执行安装的人。使用自己的文件和终端工具运行命令、读取输出、修复后复测。项目下载后读取 [学生指导书的六步安装命令](docs/实训指导书_学生版.md) 和 AGENTS.md。学生指导书每一步末尾都有“卡住时”排错表。先用实际报错匹配该表，运行对应检查和复测；把恢复结果记录到安装进度。学生无需在不同窗口反复抄命令。
 
@@ -19,7 +25,7 @@ $py = ./tools/classroom.ps1 python
 ./tools/classroom.ps1 doctor -StartDocker
 ```
 
-- 启动脚本会寻找项目虚拟环境、激活的环境、Python Launcher、PATH、用户安装目录和 Conda 登记的 3.13 环境。显式指定时用 `-Python "解释器完整路径"`。找不到 Python 就先做第 2 步。诊断返回非零表示仍有待处理项，按输出逐项解决。自动发现的解释器可用于诊断，不要直接给其他项目或全局 Python 安装依赖。新项目先用已发现的 3.13 执行 `& $py -m venv .venv`，再切换至 `$py = (Resolve-Path .venv/Scripts/python.exe).Path`。已有专用环境先查 pip check，按需复用。
+- 启动脚本会寻找项目虚拟环境、激活的环境、Python Launcher、PATH、用户安装目录和 Conda 登记的 3.13 环境。显式指定时用 `-Python "解释器完整路径"`。找不到 Python 就先做任务书第 2 步。诊断返回非零表示仍有待处理项，按输出逐项解决。自动发现的解释器可用于诊断，不要直接给其他项目或全局 Python 安装依赖。新项目先用已发现的 3.13 执行 `& $py -m venv .venv`，再切换至 `$py = (Resolve-Path .venv/Scripts/python.exe).Path`。已有专用环境先查 pip check，按需复用。
 - PowerShell 受限时直接用实际 Python 路径运行 `tools/classroom_doctor.py`。不要修改机器的执行策略。若助手终端找不到 Docker 或 WSL，核对 Program Files 下 Docker Desktop 的 resources/bin 和 Windows 的 System32，必要时只为当前进程补 PATH。检查工具不会创建容器、覆盖配置或写库。仅带 -StartDocker 时尝试启动已安装的 Docker Desktop。
 - 初装发现依赖、模型或集合缺失时，按下方对应步骤处理。Git 仅在克隆时需要。若无安装权限，先完成指导书里的构思和基础草稿，记录未完成项。不要让学生重复下载、提交日志或重做已有作品。
 
@@ -33,7 +39,7 @@ $py = ./tools/classroom.ps1 python
 6. **装好模型并保存能跨重启使用的配置。** 检查磁盘余量和已有模型文件，优先复用有效 BGE-M3。本机没有则按指导书执行官方模型下载命令，失败可续传或使用老师的离线包。备份已有配置，按本机目录填写 config.json，把 paths.project_root 改成实际仓库目录，检查 paths.techniques_dir、缓存和临时目录。数据库 host、port、url 三处一致，model.model_path 和 model.embedding.model_path 指向同一权重目录。核对 NOVEL_PROJECT_ROOT、BGE_M3_MODEL_PATH、NOVEL_MODEL_PATH，避免沿用其他项目的临时覆盖。禁止把个人配置提交到 Git。依赖和配置就绪后执行 `& $py -m core --help` 和 `& $py -m core switch-world --list`。清除安装过程中设置的临时模型路径覆盖，使用配置离线编码一句中文，确认得到 1024 维向量。导入报错时先核对运行的是否为项目解释器，再查具体缺包；路径错误时定位实际包含权重和 tokenizer.json 的目录。
 7. **用真实查询收尾。** 运行 `./tools/classroom.ps1 doctor` 复查，确认实际端口与自己的容器映射一致。数据库不可达不能视为空库。只在刚刚核实的个人新空库中，用仓库附带的“课堂伏笔.md”按指导书入库；现有技法集合直接做只读检索，同步器会重建同名集合。用 HTTP 查 points_count，再用项目 CLI 查询“借书证伏笔”。新库须命中“让借书证成为伏笔”；已有库改用该库已知标题或关键词并记录命中。若只得到空列表，依次检查地址和集合、点数、模型路径及查询输出，修复后重新查询。
 
-**课堂验收范围**　个人新库导入一条课堂技法后，能查到《让借书证成为伏笔》即可。不要把 `python -m core validate --all` 当作安装门槛。该命令还检查哲学与社会设定、完整向量库和案例来源，仅装课堂样例时这三项会失败。未导入评分标准库时，请助手直接阅读初稿并引用原句给建议，不能声称已完成数据库自动评分。无需为交作业补齐整套资料。
+**第一周安装验收**　个人新库导入一条课堂技法后，能查到《让借书证成为伏笔》即可。不要把 `python -m core validate --all` 当作安装门槛。该命令还检查哲学与社会设定、完整向量库和案例来源，仅装课堂样例时这三项会失败。未导入评分标准库时，请助手直接阅读初稿并引用原句给建议，不能声称已完成数据库自动评分。无需为交作业补齐整套资料。
 
 ### 重启、换助手或网络中断时怎样继续
 
@@ -41,4 +47,4 @@ $py = ./tools/classroom.ps1 python
 
 ### 给学生的验收回执
 
-最后用几行中文报告：项目在哪、下次打开哪个文件夹、Python 路径、CPU 或 GPU、模型目录和向量维数、Qdrant 地址与集合条数、查询词和实际命中标题。将同样的结果写入安装进度文件。完成后引导学生打开[指导书中的《第十三张借书证》初稿步骤](docs/实训指导书_学生版.md#draft)，先确认学生自己的三项构思。
+最后用几行中文报告：项目在哪、下次打开哪个文件夹、Python 路径、CPU 或 GPU、模型目录和向量维数、Qdrant 地址与集合条数、查询词和实际命中标题。将同样的结果写入安装进度文件。完成上机路线的小书实验后引导学生打开[指导书中的《第十三张借书证》初稿步骤](docs/实训指导书_学生版.md#draft)，先确认学生自己的三项构思。

@@ -37,8 +37,16 @@ def review(contents):
         notes.append("有两份材料的正文相同，请核对是否误用定稿覆盖了初稿")
     if "## 鉴赏建议" not in draft or "## 使用记录" not in draft:
         notes.append("02 请核对鉴赏建议、实际写手和检索情况")
-    elif not all(k in draft.split("## 使用记录", 1)[1] for k in ("写手", "检索")):
-        notes.append("02 使用记录请写明实际写手和检索情况")
+    records = draft.partition("## 使用记录")[2]
+    for label, section, fields in (
+        ("01", idea, ("环境验证", "架构解释")),
+        ("02", records, ("写手", "入库对照", "检索")),
+        ("03", decision, ("排错复测", "改进设计")),
+    ):
+        missing = [field for field in fields if not re.search(
+            r"(?m)^[ \t]*(?:[-*] )?" + field + r"[：:][^\S\n]*\S", section)]
+        if missing:
+            notes.append(label + " 请核对分行记录：" + "、".join(missing))
     line = re.search(r"(?m)^初稿原句[：:][^\S\n]*(.+)$", decision)
     quote = line[1].strip().strip("“”") if line else ""
     if not quote or quote not in body:
