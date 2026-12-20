@@ -22,6 +22,10 @@ def engine_ready():
 
 def diagnose(root=ROOT):
     issues = []
+    if not shutil.which("rg"):
+        print("提示 当前终端没找到 rg。若 OpenCode 报 ripgrep execution failed，"
+              "让助手检查客户端自带的 rg.exe 并只在本终端补 PATH，重启客户端后试一次 skill。"
+              "也可以直接读项目 SKILL.md，记录为手动加载。")
 
     def report(name, ok, action):
         print(("通过 " if ok else "待处理 ") + name + ("" if ok else "，" + action))

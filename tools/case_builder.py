@@ -1285,7 +1285,7 @@ python case_builder.py --sync
                     if isinstance(html, bytes):
                         html = html.decode("utf-8", errors="ignore")
                     from bs4 import BeautifulSoup
-                    paragraphs = BeautifulSoup(html, "html.parser").find_all("p")
+                    paragraphs = BeautifulSoup(html, "html.parser").find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p"])
                     if paragraphs:
                         parts.extend(t.get_text(strip=True) for t in paragraphs)
                         continue

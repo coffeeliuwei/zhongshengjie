@@ -118,3 +118,22 @@ def test_candidate_edit_or_cancel():
     assert r.route("confirm_technique", {}, "全部拒绝").success
     assert not r._choices
     assert not r.route("confirm_technique", {}, "确认第2个").success
+
+
+def test_dialogue_and_comparison_are_not_markup():
+    from cleaners.deep_cleaner import DeepCleaner
+    t = "第一回\n“等等！”\n纸上写着 2 < 3。\n“别走。”\n另一张卡上写着 4 > 1。\n<p>这句话应该完整地保留在正文里。</p>"
+    text = DeepCleaner().clean(t)["text"]
+    for value in ("第一回", "“等等！”", "“别走。”", "2 < 3", "4 > 1", "正文里"):
+        assert value in text
+    assert "<p>" not in text
+
+
+def test_project_skill_mirrors():
+    root = Path(__file__).resolve().parents[1]
+    skills = list(root.glob(".agents/skills/zhongshengjie-*/SKILL.md"))
+    assert len(skills) == 11
+    for source in skills:
+        mirror = root / ".codebuddy/skills" / source.parent.name / "SKILL.md"
+        assert source.read_text(encoding="utf8") == mirror.read_text(encoding="utf8")
+        assert (root / "skills/novel" / source.parent.name.removeprefix("zhongshengjie-") / "SKILL.md").is_file()

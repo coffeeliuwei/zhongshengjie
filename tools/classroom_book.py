@@ -23,7 +23,7 @@ def read_book(reader, path):
             item = book.get_item_with_id(item_id)
             if item and hasattr(item, "get_body_content"):
                 soup = BeautifulSoup(item.get_body_content(), "html.parser")
-                paragraphs.extend(p.get_text(strip=True) for p in soup.find_all("p"))
+                paragraphs.extend(p.get_text(strip=True) for p in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p"]))
         if any(paragraphs):
             return "\n\n".join(paragraphs)
     return reader._read_novel(path)

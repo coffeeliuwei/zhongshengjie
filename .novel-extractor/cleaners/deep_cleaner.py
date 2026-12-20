@@ -90,6 +90,7 @@ class DeepCleaner:
 
     # 章节标题匹配模式
     CHAPTER_PATTERNS = [
+        r"^第[一二三四五六七八九十百千万零〇两\d]+[章回卷节](?:[：:\s].*)?$",
         r"^第[一二三四五六七八九十百千万零\d]+章[：:\s]*(.+)$",
         r"^第[\d]+章[：:\s]*(.+)$",
         r"^[\d]+[、.\s]+(.+)$",
@@ -204,10 +205,10 @@ class DeepCleaner:
 
         # 1. 移除script和style标签及其内容
         text = re.sub(
-            r"<script[^>]*>.*?</script>", "", text, flags=re.DOTALL | re.IGNORECASE
+            r"<script\b[^<>]*>.*?</script>", "", text, flags=re.DOTALL | re.IGNORECASE
         )
         text = re.sub(
-            r"<style[^>]*>.*?</style>", "", text, flags=re.DOTALL | re.IGNORECASE
+            r"<style\b[^<>]*>.*?</style>", "", text, flags=re.DOTALL | re.IGNORECASE
         )
 
         # 2. 移除HTML注释
@@ -216,10 +217,10 @@ class DeepCleaner:
         # 3. 将<br>, <p>等标签替换为换行符
         text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
         text = re.sub(r"</p>", "\n", text, flags=re.IGNORECASE)
-        text = re.sub(r"<p[^>]*>", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"<p\b[^<>\r\n]*>", "", text, flags=re.IGNORECASE)
 
         # 4. 移除所有其他HTML标签
-        text = re.sub(r"<[^>]+>", "", text)
+        text = re.sub(r"</?[A-Za-z][\w:-]*(?:[ \t]+[^<>\r\n]{0,2048})?/?>", "", text)
 
         # 5. 解码HTML实体（如 &lt; -> <, &amp; -> &）
         text = html.unescape(text)
@@ -386,8 +387,8 @@ class DeepCleaner:
             joined = []
             for line in lines:
                 if (joined and joined[-1].strip() and line.strip() and not line[0].isspace()
-                        and not line.startswith(("第", "章", "---"))
-                        and not joined[-1].startswith(("第", "---"))
+                        and not line.startswith(("第", "章", "---", "##", "“", "「", "『"))
+                        and not joined[-1].startswith(("第", "---", "##"))
                         and not joined[-1].endswith(("。", "！", "？", "”", "」"))
                         and len(joined[-1]) < 460):
                     joined[-1] += line
@@ -420,7 +421,7 @@ class DeepCleaner:
             # 过滤过短的段落（可能是广告或乱码）
             if len(line_stripped) < self.min_paragraph_length:
                 # 但不过滤对话内容（以引号开头）
-                if not re.match(r'^["""「『]', line_stripped):
+                if not re.match(r'^["“‘「『《]', line_stripped):
                     continue
 
             # 添加段落缩进（如果需要）

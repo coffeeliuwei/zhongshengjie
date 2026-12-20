@@ -301,3 +301,9 @@ docs/m7_artifacts/skill_backup_*/
 
 /.course/
 /.classroom-books/
+/.codebuddy/*
+!/.codebuddy/skills/
+/.codebuddy/skills/*
+!/.codebuddy/skills/zhongshengjie-*/
+/.codebuddy/skills/zhongshengjie-*/*
+!/.codebuddy/skills/zhongshengjie-*/SKILL.md
