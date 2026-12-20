@@ -294,3 +294,7 @@ docs/m7_artifacts/skill_backup_*/
 
 # 临时搜索结果
 /search_results.txt
+# 课堂作业和本机安装记录
+/我的实训/
+/*_第十三张借书证.zip
+/众生界安装进度.md

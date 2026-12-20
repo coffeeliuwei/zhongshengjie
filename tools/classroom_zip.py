@@ -1,5 +1,6 @@
 """本地打包或检查一阶段作业。只读取约定的四份材料。"""
 import argparse
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
@@ -13,7 +14,46 @@ def checked(data, name):
     return data
 
 
+def review(contents):
+    """正文和跨版本的可复核提示，不用机器代替教师判断。"""
+    idea, draft, decision, final = [contents[name].decode("utf-8-sig").strip()
+                                    for name in FILES]
+    notes = []
+    body = draft.split("## 鉴赏建议", 1)[0].split("## 使用记录", 1)[0]
+    def clean(t):
+        return re.sub(r"(?m)^#+.*$|[\W_]", "", t)
+
+    if len(clean(idea)) < 15:
+        notes.append("01 请核对证背面的话、线索、选择与代价")
+    if len(clean(body)) < 100:
+        notes.append("02 请保留完整初稿")
+    advice = draft.partition("## 鉴赏建议")[2].partition("## 使用记录")[0]
+    if len(clean(advice)) < 8:
+        notes.append("02 请保留针对初稿原句的具体建议")
+    count = len(clean(final))
+    if not 1500 <= count <= 3000:
+        notes.append(f"04 正文约 {count} 字，目标 1500～3000 字，请核对篇幅")
+    if len({clean(t) for t in (idea, body, decision, final)}) < 4:
+        notes.append("有两份材料的正文相同，请核对是否误用定稿覆盖了初稿")
+    if "## 鉴赏建议" not in draft or "## 使用记录" not in draft:
+        notes.append("02 请核对鉴赏建议、实际写手和检索情况")
+    elif not all(k in draft.split("## 使用记录", 1)[1] for k in ("写手", "检索")):
+        notes.append("02 使用记录请写明实际写手和检索情况")
+    line = re.search(r"(?m)^初稿原句[：:][^\S\n]*(.+)$", decision)
+    quote = line[1].strip().strip("“”") if line else ""
+    if not quote or quote not in body:
+        notes.append("03 请核对初稿原句是否逐字出现在 02 初稿中")
+    if not all(re.search(r"(?m)^" + key + r"[：:][^\S\n]*\S", decision)
+               for key in ("我的决定", "理由")):
+        notes.append("03 请核对修改决定和理由")
+    if any(mark in decision for mark in ("[原句]", "[概括建议]", "[接受")):
+        notes.append("03 还有未换掉的示例文字")
+    return notes
+
+
 def pack(folder, output):
+    if output.suffix.lower() != ".zip":
+        raise ValueError("请使用 .zip 文件名，保留原始材料")
     contents = {name: checked((folder / name).read_bytes(), name) for name in FILES}
     with NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
         temporary = Path(tmp.name)
@@ -30,8 +70,9 @@ def check(path):
     with ZipFile(path) as archive:
         if sorted(archive.namelist()) != sorted(FILES):
             raise ValueError("压缩包根目录应有以下四份材料：" + "、".join(FILES))
-        for name in FILES:
-            checked(archive.read(name), name)
+        if sum(info.file_size for info in archive.infolist()) > 8 * 1024 * 1024:
+            raise ValueError("四份纯文字超过 8 MiB，请检查是否误装其他内容")
+        return review({name: checked(archive.read(name), name) for name in FILES})
 
 
 def main():
@@ -45,10 +86,14 @@ def main():
     try:
         if args.action == "pack":
             pack(args.folder, args.zip)
-        check(args.zip)
-    except (OSError, ValueError, BadZipFile) as exc:
+        notes = check(args.zip)
+    except (OSError, ValueError, BadZipFile, RuntimeError) as exc:
         parser.exit(1, f"检查失败：{exc}\n")
-    print(f"四份材料齐全且可读：{args.zip}")
+    print(f"四份材料齐全且可读：{args.zip.resolve()}")
+    for note in notes:
+        print("交前复核：" + note)
+    if not notes:
+        print("自动抽查未发现明显问题，请本人确认定稿落实了决定。")
 
 
 if __name__ == "__main__":

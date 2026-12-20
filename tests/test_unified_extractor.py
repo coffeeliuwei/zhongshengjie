@@ -39,7 +39,8 @@ def temp_project_root():
         # 创建必要的目录结构
         (root / ".novel-extractor").mkdir(parents=True, exist_ok=True)
         (root / "tools").mkdir(exist_ok=True)
-        yield root
+        with patch("tools.unified_extractor.get_novel_extractor_dir", return_value=root / ".novel-extractor", create=True):
+            yield root
 
 
 @pytest.fixture

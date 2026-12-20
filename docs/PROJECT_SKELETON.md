@@ -1,8 +1,8 @@
 # 众生界项目骨架
 
-> **自动生成** | 2026-12-09 09:39 (Asia/Shanghai)
+> **自动生成** | 2026-12-20 10:47 (Asia/Shanghai)
 > **用途**: 供 AI 快速认知项目结构，不含实现细节
-> **覆盖**: 191 个文件 / 168 个类 / 554 个函数
+> **覆盖**: 192 个文件 / 168 个类 / 557 个函数
 > **更新**: git pre-commit hook 自动触发（.py 变更时重新生成）
 
 ---
@@ -2978,6 +2978,13 @@
 
 - `def main()`
 
+### `tools/classroom_doctor.py`
+> 课堂轻量检查，仅用标准库，不下载模型、不写配置、不修改数据库。
+
+- `def engine_ready()`
+
+- `def diagnose(root=ROOT)`
+
 ### `tools/classroom_evidence.py`
 > 课堂章节留证。仅用 Python 标准库，数据库只在教师机上打开。
 
@@ -3017,6 +3024,8 @@
 > 本地打包或检查一阶段作业。只读取约定的四份材料。
 
 - `def checked(data, name)`
+
+- `def review(contents)`  # 正文和跨版本的可复核提示，不用机器代替教师判断。
 
 - `def pack(folder, output)`
 
