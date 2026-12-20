@@ -5,6 +5,8 @@ description: "小说创作工作流 - 单入口自动执行全流程，硬性约
 
 ## 《第十三张借书证》写作派工
 
+本节仅适用于实训一，优先于下方长篇默认流程。学生 01 充当本篇大纲和设定，前章经验、原作设定、正式全库与自动归档均不强制。先确认构思，再用同一场景的独立候选合稿，鉴赏后等待学生在 03 确认，再评估和定稿。保持不同场景串行。没有实际执行的检索或评估不得标为通过。
+
 学生说“按项目写”时先用 skill 加载 zhongshengjie-novel-workflow 和 zhongshengjie-novelist-shared，并读入口指向的原文。默认比较两位写手，学生点名或指定数量时以学生要求为准。仅问安装、知识库或单纯查资料时无需派工。
 
 每位写手单独发起一次 task，传入相同的场景和证据。任务里明确写“先用 skill 加载自己的 zhongshengjie-novelist-英文名 与 zhongshengjie-novelist-shared，再只读对应 skills/novel 下两份 SKILL.md，按专长试写。返回两份规则的实际路径和候选。禁止改文件或读私人资料”。把英文名替换为苍澜 canglan、玄一 xuanyi、墨言 moyan、剑尘 jianchen、云溪 yunxi 中对应的一项。不要把禁止写文件误写成禁止读取技能。
