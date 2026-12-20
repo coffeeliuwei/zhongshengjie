@@ -22,6 +22,9 @@ def main():
     raw = path.read_bytes()
     cfg = json.loads(raw.decode("utf-8-sig"))
     model = a.model.resolve()
+    if not model.is_dir() or not (model / "tokenizer.json").is_file() or not any(
+            (model / n).is_file() for n in ("model.safetensors", "pytorch_model.bin")):
+        ap.error("请先找到完整 BGE-M3 模型目录，核对 tokenizer.json 和模型权重")
     print("项目", ROOT, "模型", model, "练习目录", data, "数据库", url)
     for k, expected in [("QDRANT_URL", url), ("NOVEL_PROJECT_ROOT", ROOT),
                         ("BGE_M3_MODEL_PATH", model), ("NOVEL_MODEL_PATH", model)]:

@@ -49,22 +49,15 @@ def test_build_cmd_no_rebuild_for_case():
     assert "--rebuild" not in cmd
 
 
-def test_clear_case_data_removes_files(tmp_path, monkeypatch):
-    """clear_case_data 应删除索引文件、清空 cases/"""
-    # 构造临时 case-library
-    case_lib = tmp_path / "case-library"
-    (case_lib / "cases" / "场景A").mkdir(parents=True)
-    (case_lib / "case_index.json").write_text("{}")
-    (case_lib / "dedup_index.pkl").write_bytes(b"data")
+def test_rebuild_refuses_to_clear_case_data(monkeypatch):
+    import pytest
+    from tools import build_all
 
-    from tools.build_all import clear_case_data
-
-    clear_case_data(case_lib_path=case_lib)
-
-    assert not (case_lib / "case_index.json").exists()
-    assert not (case_lib / "dedup_index.pkl").exists()
-    assert (case_lib / "cases").exists()
-    assert list((case_lib / "cases").iterdir()) == []
+    monkeypatch.setattr("sys.argv", ["build_all.py", "--rebuild", "--only", "case"])
+    with pytest.raises(SystemExit) as exc:
+        build_all.main()
+    assert exc.value.code == 2
+    assert not hasattr(build_all, "clear_case_data")
 
 
 def test_show_status_handles_connection_error(capsys):

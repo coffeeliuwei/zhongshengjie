@@ -28,18 +28,18 @@ os.environ.setdefault("NO_PROXY", "localhost,127.0.0.1")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config_loader import get_config, get_device
+from core.config_loader import get_config, get_device, get_model_path, get_qdrant_url
 
 _cfg = get_config()
 EXTRACTED_OUTPUT_DIR = Path(
     _cfg.get("extractor", {}).get("output_dir", str(PROJECT_ROOT / ".novel-extractor/output"))
 )
-QDRANT_URL = _cfg.get("database", {}).get("qdrant_url", "http://localhost:6333")
+QDRANT_URL = get_qdrant_url()
 VECTOR_SIZE = _cfg.get("model", {}).get("vector_size", 1024)
 EMBED_BATCH_SIZE = _cfg.get("model", {}).get("batch_size", 20)
-HF_CACHE = _cfg.get("model", {}).get("hf_cache_dir", r"D:\huggingface_cache")
+HF_CACHE = _cfg.get("model", {}).get("hf_cache_dir", str(PROJECT_ROOT / ".cache" / "hf"))
 MODEL_NAME = _cfg.get("model", {}).get("embedding", {}).get("name", "BAAI/bge-m3")
-MODEL_PATH = _cfg.get("model", {}).get("embedding", {}).get("model_path", None)
+MODEL_PATH = str(get_model_path())
 
 # 每次 upsert 到 Qdrant 的批次大小（可被 --upsert-batch 覆盖）
 UPSERT_BATCH = 500
@@ -239,7 +239,11 @@ def sync_dimension(
         """遇到 502/网络错误时自动重试，避免 Qdrant 瞬间抖动导致全程崩溃"""
         for attempt in range(retries):
             try:
-                client.upsert(collection_name=dim_id, points=pts)
+                client.upsert(collection_name=dim_id, points=pts, wait=True)
+                ids = {point.id for point in pts}
+                read = client.retrieve(dim_id, ids=list(ids), with_payload=False, with_vectors=False)
+                if {str(point.id) for point in read} != ids:
+                    raise RuntimeError("写入后编号核对失败")
                 return
             except Exception as e:
                 if attempt == retries - 1:
@@ -260,6 +264,8 @@ def sync_dimension(
             result = model.encode(texts, batch_size=embed_batch, max_length=max_length)
             vecs = result["dense_vecs"].tolist()
 
+            if len(vecs) != len(batch):
+                raise RuntimeError("编码数量不符，停止本批")
             points = [
                 PointStruct(
                     id=str(uuid.uuid5(uuid.NAMESPACE_URL, dim_id + json.dumps(item, sort_keys=True, ensure_ascii=False))),

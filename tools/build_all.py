@@ -23,9 +23,7 @@
     0. 安装Skills：cp -r skills/* ~/.agents/skills/
     1. 克隆项目：git clone https://github.com/coffeeliuwei/zhongshengjie.git
     2. 安装依赖：pip install -r requirements.txt
-    3. 启动Qdrant：docker run -d --name qdrant-server -p 6333:6333
-                   -p 6334:6334 -v E:/qdrant_storage:/qdrant/storage
-                   -e QDRANT__SERVICE__MAX_REQUEST_SIZE_MB=256 qdrant/qdrant
+    3. 按学生指导书核对个人 Qdrant 容器、卷和实际端口。
     4. 配置系统：cp config.example.json config.json（编辑路径）
     5. 构建数据：python tools/build_all.py
     6. 创建大纲：对话 "创建总大纲"
@@ -193,27 +191,6 @@ def show_status(qdrant_url: str = None) -> None:
             print(f"{c.name:<35} {info.points_count:>10,}")
     except Exception as e:
         print(f"[错误] 无法连接 Qdrant ({url}): {e}")
-
-
-def clear_case_data(case_lib_path: Path = None) -> None:
-    """--rebuild 时清除 case 阶段索引文件，不删小说源文件"""
-    case_lib = case_lib_path or Path("E:/case-library")
-    targets = [
-        "case_index.json",
-        "dedup_index.pkl",
-        "convert_failures.txt",
-        "convert_quality.tsv",
-    ]
-    for name in targets:
-        p = case_lib / name
-        if p.exists():
-            p.unlink()
-            print(f"    [删除] {name}")
-    cases_dir = case_lib / "cases"
-    if cases_dir.exists():
-        shutil.rmtree(cases_dir)
-        cases_dir.mkdir()
-        print("    [清空] cases/")
 
 
 def print_header(title):
@@ -563,7 +540,7 @@ def main():
     print(f"阶段: {' → '.join(stages_to_run)}")
     print(f"模式: {'强制重建' if args.rebuild else '断点续跑'}")
 
-    # --rebuild 时清除 case 索引文件
+    # 旧命令明确报错，避免误清空已有索引。
     if args.rebuild:
         print("\n[预处理] 保护 case 旧索引")
         parser.error("已禁用原地重建。请在独立副本构建并验证后再切换。")
