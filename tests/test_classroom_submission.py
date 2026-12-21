@@ -85,14 +85,17 @@ def test_personal_roundtrip(tmp_path, monkeypatch):
     record.write_text(json.dumps(receipt))
     z.pack(tmp_path, dest, tmp_path)
     assert "docker.png" in str(z.check(dest, evidence=True))
-    for label, image in zip(z.SHOTS, ["docker-container.png", "q-list.png"]):
+    for label, image in zip(z.SHOTS, ["docker-container.png", "docker-get.png", "docker-wsl.png", "q-list.png", "q-one.png", "q-empty.png"]):
         (tmp_path / (label + ".png")).write_bytes((z.ROOT / "docs/images/实训一" / image).read_bytes())
     z.pack(tmp_path, dest, tmp_path)
     assert "指导书原图" in str(z.check(dest, evidence=True))
     monkeypatch.setattr(z, "ROOT", tmp_path)
     assert not z.check(dest, evidence=True)
     with ZipFile(dest) as archive:
-        assert len(archive.namelist()) == 5
+        assert set(archive.namelist()) == set(z.FILES) | z.PICTURES
+        for key, (idx, _) in z.SHOTS.items():
+            assert f"](images/{key}.png)".encode() in archive.read(z.FILES[idx])
+            assert archive.read(f"images/{key}.png") == (tmp_path / f"{key}.png").read_bytes()
     assert (tmp_path / z.FILES[0]).read_bytes() == data[z.FILES[0]]
     receipt["自选书"]["新增"] = 9
     record.write_text(json.dumps(receipt))
@@ -140,3 +143,40 @@ def test_free_story_required(tmp_path):
     data[z.FILES[4]] = data[z.FILES[3]]
     notes = " ".join(z.review(data))
     assert "重合" in notes and "创作记录" in notes and "作品原句" in notes
+
+def test_real_folder_links_and_duplicates(tmp_path):
+    for n, content in sample().items():
+        (tmp_path / n).write_bytes(content)
+    folder = tmp_path / "images"
+    folder.mkdir()
+    image = (z.ROOT / "docs/images/实训一/docker-container.png").read_bytes()
+    for name in ("docker.png", "query.png"):
+        (folder / name).write_bytes(image)
+    out = tmp_path / "test.zip"
+    z.pack(tmp_path, out)
+    assert "完全相同" in str(z.check(out, evidence=True))
+    with ZipFile(out) as archive:
+        data = {n: archive.read(n) for n in archive.namelist()}
+    data[z.FILES[1]] = data[z.FILES[1]].replace(b"images/query.png", b"missing.png")
+    assert "缺少相对图片链接" in str(z.picture_notes(data))
+
+
+def test_verify_personal_reads_live_version(tmp_path):
+    from tools.book_lab import verify_personal, point_id
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    import json
+    version = "a" * 64
+    name = "book_lab_" + "1" * 32
+    (tmp_path / (version + ".json")).write_text("{}")
+    stats = dict(版本=version[:16], 练习库=name[-12:], 段号=1, 命中="实际内容", 问题="查找", 相似度=0.55)
+    (tmp_path / "personal.json").write_text(json.dumps({"自选书": stats}))
+    db = Mock()
+    row = SimpleNamespace(id=point_id(version, 0), payload=dict(source="书", segment=1,
+                          version=version, text="实际内容"))
+    db.retrieve.return_value = [row]
+    verify_personal(db, name, tmp_path)
+    db.retrieve.assert_called_once_with(name, ids=[row.id], with_payload=True, with_vectors=False)
+    row.payload["text"] = "其他内容"
+    with pytest.raises(ValueError, match="不一致"):
+        verify_personal(db, name, tmp_path)

@@ -1,6 +1,5 @@
 """本地打包或检查一阶段作业。打包时可附加本机实验摘要。"""
 import argparse
-import base64
 import struct
 import zlib
 import json
@@ -129,7 +128,11 @@ def attach(contents, receipt):
         contents[filename] = (text.rstrip() + "\n\n" + "\n".join(lines) + "\n").encode()
 
 
-SHOTS = ("docker", "qdrant")
+SHOTS = {"docker": (0, "Docker 容器与端口"), "env": (0, "依赖和模型编码"),
+         "clean": (1, "自选书清洗"), "qdrant": (1, "Qdrant 回读"),
+         "query": (1, "实际查询与命中"), "agent": (4, "自由创作中的助手建议")}
+PICTURES = {f"images/{key}.png" for key in SHOTS}
+MAX_PACKAGE = 20 * 1024 * 1024
 LIMIT = 2 * 1024 * 1024
 
 
@@ -158,37 +161,41 @@ def png_ok(data):
     return False
 
 
-def picture(text, label):
-    match = re.search(r"^!\[" + label + r"\]\(data:image/png;base64,([A-Za-z0-9+/=]+)\)$", text, re.M)
-    if match and len(match[1]) <= 2800000:
-        try:
-            if png_ok(base64.b64decode(match[1], validate=True)):
-                return match[1]
-        except ValueError:
-            pass
-    return ""
-
-
 def attach_pictures(contents, folder):
-    for label in SHOTS:
-        path = folder / (label + ".png")
-        if not path.exists():
+    for label, (index, caption) in SHOTS.items():
+        rel = f"images/{label}.png"
+        path = folder / rel
+        if not path.is_file():
+            path = folder / (label + ".png")  # 兼容最初放在 MD 旁的两张图
+        if not path.is_file():
             continue
-        if path.is_symlink() or path.stat().st_size > LIMIT or not png_ok(data := path.read_bytes()):
+        if (path.resolve().parent not in {folder.resolve(), folder.resolve() / "images"}
+                or path.is_symlink() or path.stat().st_size > LIMIT or not png_ok(data := path.read_bytes())):
             raise ValueError(f"{path.name} 请重新截为 2 MiB 以内的 PNG 局部图")
-        encoded = base64.b64encode(data).decode("ascii")
-        contents[FILES[0]] += f"\n\n![{label}](data:image/png;base64,{encoded})\n".encode()
+        contents[rel] = data
+        name = FILES[index]
+        if not re.search(rb"!\[[^\]\n]*\]\(" + re.escape(rel.encode()) + rb"\)", contents[name]):
+            contents[name] += f"\n\n![{caption}]({rel})\n".encode()
 
 
 def picture_notes(contents):
-    text = contents[FILES[0]].decode("utf-8-sig")
-    images = [picture(text, label) for label in SHOTS]
-    notes = [f"01 缺少有效的 {label}.png 本机截图" for label, image in zip(SHOTS, images) if not image]
-    if images[0] and images[0] == images[1]:
-        notes.append("两张截图完全相同，请分别截取 Docker 和 Qdrant")
+    notes = []
+    seen = {}
+    for label, (index, caption) in SHOTS.items():
+        rel = f"images/{label}.png"
+        data = contents.get(rel, b"")
+        if not png_ok(data):
+            notes.append(f"{index + 1:02d} 缺少有效的 {label}.png 本机截图（{caption}）")
+            continue
+        if not re.search(r"!\[[^\]\n]*\]\(" + re.escape(rel) + r"\)", contents[FILES[index]].decode("utf-8-sig")):
+            notes.append(f"{FILES[index]} 缺少相对图片链接 {rel}")
+        if data in seen:
+            notes.append(f"{seen[data]} 和 {rel} 完全相同，请核对截图")
+        seen[data] = rel
     examples = ROOT / "docs/images/实训一"
-    for file in (*examples.glob("docker*.png"), *examples.glob("q-*.png")):
-        if file.stat().st_size <= LIMIT and base64.b64encode(file.read_bytes()).decode("ascii") in images:
+    sizes = {len(image) for image in seen}
+    for file in examples.glob("*.png"):
+        if file.stat().st_size in sizes and file.read_bytes() in seen:
             notes.append("发现指导书原图，请截取自己电脑上的运行结果")
             break
     return notes
@@ -252,8 +259,8 @@ def pack(folder, output, library=None):
                 or conf.get("url") != f"http://127.0.0.1:{env['主机端口']}"):
             raise ValueError("实测摘要与当前练习库不同，请重新做自选实验")
     attach_pictures(contents, folder)
-    if sum(map(len, contents.values())) > 8 * 1024 * 1024:
-        raise ValueError("含图材料超过 8 MiB，请缩小截图范围")
+    if sum(map(len, contents.values())) > MAX_PACKAGE:
+        raise ValueError("含图材料超过 20 MiB，请缩小截图范围")
     with NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
         temporary = Path(tmp.name)
     try:
@@ -269,11 +276,17 @@ def check(path, evidence=False):
     with ZipFile(path) as archive:
         if sorted(archive.namelist()) == sorted(FILES[:-1]):
             raise ValueError("这是旧版四文件练习包，请保留原稿，补齐必交的 05-自由创作.md 后重新打包")
-        if sorted(archive.namelist()) != sorted(FILES):
-            raise ValueError("压缩包根目录应有以下五份材料：" + "、".join(FILES))
-        if sum(info.file_size for info in archive.infolist()) > 8 * 1024 * 1024:
-            raise ValueError("五份含图材料超过 8 MiB，请检查是否误装其他内容")
+        entries = archive.namelist()
+        if len(entries) != len(set(entries)) or set(entries) - PICTURES - {"images/"} != set(FILES):
+            raise ValueError("根目录只放五份指定材料，images 只放约定的 PNG 截图")
+        if sum(info.file_size for info in archive.infolist()) > MAX_PACKAGE:
+            raise ValueError("全部材料超过 20 MiB，请缩小截图范围")
         contents = {name: checked(archive.read(name), name) for name in FILES}
+        for name in PICTURES.intersection(entries):
+            data = archive.read(name)
+            if not png_ok(data):
+                raise ValueError(f"截图无效或超过 2 MiB：{name}")
+            contents[name] = data
         return review(contents) + (picture_notes(contents) + evidence_notes(contents) if evidence else [])
 
 
@@ -292,7 +305,11 @@ def main():
     except (OSError, ValueError, BadZipFile, RuntimeError) as exc:
         parser.exit(1, f"检查失败：{exc}\n")
     print("只检查材料与实验记录的一致性，不证明本人操作。早期 ZIP 可继续完善，最后只交更新版。")
-    print(f"五份材料齐全且可读：{args.zip.resolve()}")
+    with ZipFile(args.zip) as archive:
+        count = len(PICTURES.intersection(archive.namelist()))
+    print(f"五份文字材料可读，过程截图 {count}/{len(SHOTS)}：{args.zip.resolve()}")
+    if count != len(SHOTS):
+        print("当前为练习版。请补齐本人截图再打包，不能用讲义图或同学的截图代替。")
     for note in notes:
         print("交前复核：" + note)
     if not notes:

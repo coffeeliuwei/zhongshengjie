@@ -170,9 +170,40 @@ def personal(db, name, model, file, folder, url, question):
     stats.update(版本=version[:16], 本批原有=before, 新增=len(ids)-before, 回读=len(matches),
                  问题=question, 段号=index+1, 相似度=round(hit.score, 4),
                  命中=" ".join(parts[index].split())[:60], 练习库=name[-12:])
-    print("将随下一次打包写入 01 和 02，请核对，勿含个人信息：", env, stats)
+    print("本批原有", before, "新增", len(ids) - before, "已回读", len(matches))
+    print("问题", question)
+    print("命中", file.name, "第", index+1, "段，相似度", stats["相似度"])
+    print(stats["命中"])
+    print("下次打包将附带本次环境与检索摘要，勿含个人信息。")
     store(folder / "personal.json", {"环境": env, "自选书": stats})
-    print("本机截图地址（仅在本机浏览器打开）", f"{url}/collections/{name}/points/{hit.id}?with_vector=false")
+    print("只读复查本机库：python -m tools.book_lab --url", url, "--verify")
+
+
+def verify_personal(db, name, folder):
+    """按本机摘要精确回读，避免浏览器输出 1024 个浮点数。"""
+    receipt = json.loads((folder / "personal.json").read_text(encoding="utf8"))
+    stats = receipt["自选书"]
+    prefix = stats["版本"]
+    if not re.fullmatch("[0-9a-f]{16}", prefix) or stats["练习库"] != name[-12:]:
+        raise ValueError("版本或练习库不匹配")
+    versions = [f.stem for f in folder.glob(prefix + "*.json") if re.fullmatch("[0-9a-f]{64}", f.stem)]
+    if len(versions) != 1:
+        raise ValueError("没有唯一匹配的本机版本，请复查自选书")
+    version = versions[0]
+    segment = stats["段号"]
+    rows = db.retrieve(name, ids=[point_id(version, segment - 1)], with_payload=True, with_vectors=False)
+    if not rows:
+        raise ValueError("未在当前数据库找到这条命中，请检查容器和数据卷")
+    row = rows[0]
+    item = row.payload
+    excerpt = " ".join(item["text"].split())[:60]
+    if (item["version"], item["segment"], excerpt) != (version, segment, stats["命中"]):
+        raise ValueError("数据库内容与上次检索记录不一致")
+    print("Qdrant", db.info().version, "集合", name, "当前点数", db.count(name).count)
+    print("记录编号", row.id)
+    print("书源", item["source"], "版本", prefix, "第", segment, "段")
+    print("数据库实时回读", excerpt)
+    print("上次查询", stats["问题"], "相似度", stats["相似度"])
 
 
 def main():
@@ -183,7 +214,10 @@ def main():
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--query", action="append", default=[])
     ap.add_argument("--personal", metavar="问题", help="自选书实验，保存用于打包的实测摘要")
+    ap.add_argument("--verify", action="store_true", help="只读复查上一次自选书命中")
     args = ap.parse_args()
+    if args.verify and (args.apply or args.books or args.query or args.personal is not None):
+        ap.error("--verify 只配合 --url 使用")
     if args.personal is not None and (not args.apply or len(args.books) != 1 or args.limit != 12 or args.query):
         ap.error("自选实验需要一本书、--apply 和 --personal 问题，使用默认段数")
     url = args.url
@@ -196,10 +230,9 @@ def main():
     print("目标", url, "每书段数上限", args.limit or "全部", "本地可用 MiB", shutil.disk_usage(ROOT).free // 2**20)
     for f in args.books:
         print(f.name, f.stat().st_size if f.is_file() else "未找到")
-    if not args.apply and not args.query:
+    if not args.apply and not args.query and not args.verify:
         return
     from qdrant_client import QdrantClient, models
-    from sentence_transformers import SentenceTransformer
     folder.mkdir(exist_ok=True)
     marker = folder / "instance.json"
     db = QdrantClient(url=url, timeout=30)
@@ -221,6 +254,13 @@ def main():
             if not args.apply or not args.books:
                 ap.error("集合缺失，检查个人容器和卷")
             db.create_collection(name, vectors_config=models.VectorParams(size=1024, distance=models.Distance.COSINE))
+        if args.verify:
+            try:
+                verify_personal(db, name, folder)
+            except (OSError, KeyError, ValueError, TypeError) as exc:
+                ap.error(f"复查失败，先核对自选书实验和个人实例：{exc}")
+            return 0
+        from sentence_transformers import SentenceTransformer
         print(name, "原有点数", db.count(name).count)
         model = SentenceTransformer(str(get_model_path()), device="cpu", local_files_only=True)
         if args.personal is not None:
