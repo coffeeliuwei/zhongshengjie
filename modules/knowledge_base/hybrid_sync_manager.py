@@ -788,10 +788,21 @@ class HybridSyncManager:
             raw_data = json.load(f)
         print(f"  原始条数: {len(raw_data):,}")
 
-        # 过滤：technique_name 或 description 非空即可
+        # 旧记录允许只有描述；带例段的记录须排除下载链接和资源索引。
+        import re
+        def sanitized(row):
+            examples = row.get("examples")
+            if not examples:
+                return row
+            if not isinstance(examples, list):
+                return {}
+            good = [x for x in examples if isinstance(x, str) and x.strip()
+                    and not re.search(r"https?://|www\.|请收藏本站|资源汇总合集|快速查找资源", x, re.I)]
+            return dict(row, examples=good) if good else {}
+
         valid_data = [
             t
-            for t in raw_data
+            for t in map(sanitized, raw_data)
             if t.get("technique_name") or t.get("description")
         ]
         print(f"  有效条数: {len(valid_data):,}")
@@ -825,7 +836,12 @@ class HybridSyncManager:
             total_batches = (len(valid_data) + batch_size - 1) // batch_size
             print(f"\n  批次 {batch_num}/{total_batches}（{len(texts)} 条）")
 
-            embeddings = self._encode_batch_lite(texts)
+            # 保留旧正文作为稳定 ID 的输入，避免升级后为同一条技法重复建点。
+            passages = [[v.strip()[:300] for v in (t.get("examples") or [])[:3]
+                         if isinstance(v, str) and v.strip()] for t in batch]
+            vectors_in = ["\n".join([text, *samples[1:]]) if samples else text
+                          for text, samples in zip(texts, passages)]
+            embeddings = self._encode_batch_lite(vectors_in)
 
             # 构建 Points（batch_v1 只存 dense + sparse，不存 colbert 节省内存）
             points = []
@@ -859,6 +875,7 @@ class HybridSyncManager:
                         "writer": writer,
                         "source_file": str(source_file),
                         "source_title": tech.get("technique_name") or "",
+                        "examples": passages[i],
                         "content": full_content,
                         "word_count": len(full_content),
                         "keywords": tech.get("keywords", []),

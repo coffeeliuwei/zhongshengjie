@@ -339,6 +339,22 @@ class HybridSearchManager:
 
     # ==================== 创作技法检索 ====================
 
+    @staticmethod
+    def _alternate_sources(groups, minimum, limit):
+        """ColBERT 与 RRF 原始分不相加，轮流取各自最靠前的合格证据。"""
+        from itertools import zip_longest
+        seen = set()
+        for row in zip_longest(*(points for _, points in groups)):
+            for (collection, _), point in zip(groups, row):
+                if len(seen) >= limit:
+                    return
+                if point is None or point.score < minimum:
+                    continue
+                key = (point.payload.get("content") or "").strip() or (collection, point.id)
+                if key not in seen:
+                    seen.add(key)
+                    yield collection, point
+
     def search_technique(
         self,
         query: str,
@@ -349,7 +365,7 @@ class HybridSearchManager:
     ) -> List[Dict[str, Any]]:
         """
         混合检索创作技法，同时查 writing_techniques_v2（auto-ingest活数据）
-        和 writing_techniques_batch_v1（批量历史数据），合并后按 score 降序返回 top_k。
+        和 writing_techniques_batch_v1（批量历史数据），按各库内部名次交替返回 top_k。
         """
         client = self._get_client()
         existing_collections = {c.name for c in client.get_collections().collections}
@@ -379,7 +395,7 @@ class HybridSearchManager:
                 ]
             )
 
-        all_points = []
+        groups = []
         for collection_name in collection_names:
             try:
                 sparse_vector = SparseVector(
@@ -419,23 +435,24 @@ class HybridSearchManager:
                         results.points,
                         top_k,
                     )
-                    all_points.extend(reranked)
+                    groups.append((collection_name, reranked))
                 else:
-                    all_points.extend(results.points[:top_k])
+                    groups.append((collection_name, results.points))
             except Exception as e:
                 print(f"检索 {collection_name} 错误: {e}")
 
-        # 按 score 降序，取 top_k
-        all_points.sort(key=lambda p: p.score, reverse=True)
-        top_points = all_points[:top_k]
-
         formatted = []
-        for p in top_points:
-            if p.score < min_score:
-                continue
+        if use_rerank and self.rerank_config["enabled"]:
+            ranked = self._alternate_sources(groups, min_score, top_k)
+        else:
+            ranked = sorted(((c, p) for c, points in groups for p in points
+                             if p.score >= min_score), key=lambda pair: -pair[1].score)[:top_k]
+        for collection, p in ranked:
             formatted.append(
                 {
                     "id": p.id,
+                    "collection": collection,
+                    "examples": p.payload.get("examples", []),
                     "name": p.payload.get("name", "未知"),
                     "dimension": p.payload.get("dimension", "未知"),
                     "writer": p.payload.get("writer", "未知"),

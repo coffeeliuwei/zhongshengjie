@@ -192,6 +192,8 @@ class TechniqueExtractor(BaseExtractor):
                             content, matches, max_examples=3
                         )
 
+                        if not examples:
+                            continue
                         techniques.append(
                             {
                                 "technique_name": tech_name,
@@ -234,19 +236,26 @@ class TechniqueExtractor(BaseExtractor):
         """提取包含关键词的上下文示例"""
         examples = []
 
-        for kw in keywords:
-            # 找到关键词位置
-            idx = content.find(kw)
-            if idx != -1:
-                # 提取前后各100字的上下文
-                start = max(0, idx - 100)
-                end = min(len(content), idx + len(kw) + 100)
-                context = content[start:end].strip()
-
-                if len(context) > 50:
+        # 分散取样，避免三个触发词重复截出开篇同一段。
+        if max_examples <= 0:
+            return []
+        words = list(dict.fromkeys(k for k in keywords if k))
+        if not words:
+            return []
+        pattern = re.compile("|".join(map(re.escape, words)))
+        end = 0
+        for n in range(max_examples):
+            lo = max(end, n * len(content) // max_examples)
+            hi = (n + 1) * len(content) // max_examples
+            for match in pattern.finditer(content, lo):
+                if match.start() >= hi and n < max_examples - 1:
+                    break
+                start = max(end, match.start() - 100)
+                stop = match.end() + 100
+                context = content[start:stop].strip()
+                if len(context) > 50 and not re.search(r"https?://|www\.|请收藏本站|资源汇总合集|快速查找资源", context, re.I):
                     examples.append(context)
-
-                if len(examples) >= max_examples:
+                    end = stop
                     break
 
         return examples

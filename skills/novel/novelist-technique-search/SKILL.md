@@ -3,6 +3,10 @@ name: novelist-technique-search
 description: "技法检索技能 - 通过BGE-M3混合检索(Dense+Sparse+ColBERT)语义检索创作技法，支持维度/作家过滤。"
 ---
 
+**只读检索顺序**　先确认作品允许使用的库，课堂只用本人练习库。远端助手或无法确认推理位置时，禁止读取私人片段或执行会把原文返回对话的查询，由作者本机运行后提供概括。仅在完全本地且作者已指定例段库时，用项目 Python 运行 `python tools/story_evidence.py "作者指定的索引文件" 人物词 动作词 物件词`，不猜路径。未指定时走授权的 HybridSearchManager.search_technique。看返回的 collection、source_file、examples，旧点无 examples 时只用 content。不同库的原始分不能当统一概率。无库就说明缺口，不擅自建库。
+
+命中只是候选。读例段后用自己的话给主笔“人物面临什么压力 → 做了什么动作 → 读者因此知道什么”，带书 ID、记录号和例号或向量点 ID。先检查人物关系和因果是否适配，最多选两条。禁止把私人例段发给外部服务或整段放入作品。主笔对照原稿与候选稿，指出保留或舍弃的具体原因。详见 [本地例段检索](../../../docs/本地例段检索.md)。
+
 **短篇模式**　短篇以创作难点作查询，优先返回一条相关命中及来源、适用条件和可能副作用。交主笔试写，并比较使用前后的具体句子。无关结果明确弃用，不编造命中。
 
 **仅限《第十三张借书证》实训**　先核对课堂配置。查询失败给出真实错误和一项复查操作，不自行换库或重建。 不得猜测实测值或用课堂样书冒充自选实验。见[本机记录](../../../docs/实训一_自选书与本机记录.md)。
@@ -47,7 +51,7 @@ pip install qdrant-client FlagEmbedding
 
 ## 初始化向量数据库
 
-首次使用或更新技法后，运行同步脚本：
+仅维护者明确授权更新手工技法库时使用以下命令。普通检索、首次使用或零命中均不得自动同步。
 
 ```bash
 # 在项目根目录下运行
@@ -178,7 +182,8 @@ python -m modules.knowledge_base.hybrid_search_manager --stats
 
 新 Collection 名称：
 - `novel_settings_v2` - 小说设定
-- `writing_techniques_v2` - 创作技法
+- `writing_techniques_v2` - 手工与对话技法
+- `writing_techniques_batch_v1` - 批量提炼的电子书技法
 - `case_library_v2` - 标杆案例
 
 向量配置：
@@ -251,7 +256,7 @@ def evaluator_with_technique(scene_type: str, dimensions: List[str]):
 ### 更新技法笔记后
 
 ```bash
-# 同步技法到向量库
+# 仅供授权维护，不作为检索步骤
 python -m modules.knowledge_base.hybrid_sync_manager --sync technique
 ```
 
