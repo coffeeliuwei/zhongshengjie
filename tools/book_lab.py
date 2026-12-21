@@ -36,7 +36,7 @@ def store(path, record):
     tmp.replace(path)
 
 
-def prepare(file, folder):
+def prepare(file, folder, stats=None):
     from run_clean import NovelCleanPipeline
     from tools.case_builder import CaseBuilder
     from tools.classroom_book import read_book
@@ -63,12 +63,15 @@ def prepare(file, folder):
         raise ValueError("段落全被过滤，检查段长与空行")
     unique = list(dict.fromkeys(parts))
     print("合格段落", len(parts), "精确去重后", len(unique))
+    if stats is not None:
+        stats.update(原稿摘要=digest(raw)[:16], 清洗摘要=digest(clean)[:16],
+                     原字数=len(raw), 清洗字数=len(clean), 合格段数=len(parts), 去重段数=len(unique))
     return digest(version + digest(json.dumps(unique))), unique
 
 
-def ingest(db, name, model, file, folder, limit):
+def ingest(db, name, model, file, folder, limit, prepared=None):
     from qdrant_client import models
-    version, parts = prepare(file, folder)
+    version, parts = prepared or prepare(file, folder)
     state = folder / (version + ".json")
     report = {"book": file.name, "version": version, "total": len(parts), "completed": 0}
     chosen = parts[:limit] if limit else parts
@@ -98,6 +101,80 @@ def ingest(db, name, model, file, folder, limit):
     print(file.name, report["status"], report["completed"], "/", len(parts))
 
 
+def docker_facts(port, collection):
+    """按端口定位本机课堂容器，仅读取指定字段。"""
+    import subprocess
+
+    def run(*args):
+        return subprocess.run(["docker", *args], capture_output=True, text=True,
+                              timeout=5, check=True).stdout.strip()
+
+    facts = dict(Docker引擎="未核实", Docker映射="未核实", 数据挂载="未核实", 容器摘要="未核实")
+    try:
+        engine = run("version", "--format", "{{.Server.Version}}")
+        if re.fullmatch(r"[0-9][0-9A-Za-z.+_-]{0,40}", engine):
+            facts["Docker引擎"] = engine
+        for row in run("ps", "--format", "{{.ID}} {{.Ports}}").splitlines():
+            cid, _, ports = row.partition(" ")
+            if not re.fullmatch("[a-f0-9]{12,64}", cid) or f":{port}->6333/tcp" not in ports:
+                continue
+            facts.update(Docker映射=f"{port}→6333", 容器摘要=digest(collection + cid)[:12])
+            mount = run("inspect", "--format",
+                        '{{range .Mounts}}{{if eq .Destination "/qdrant/storage"}}{{.Type}}{{end}}{{end}}', cid)
+            facts["数据挂载"] = mount if mount in ("volume", "bind", "tmpfs") else "未核实"
+            break
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        pass
+    return facts
+
+
+def personal(db, name, model, file, folder, url, question):
+    """只取自选书前十二个合格段，按版本限制查询，回读后才生成摘要。"""
+    import platform
+    from importlib.metadata import version as package_version
+    from qdrant_client import models
+
+    if not question.strip() or len(question) > 80 or not question.isprintable():
+        raise ValueError("请给出 1～80 字的一行检索问题")
+    if file.resolve().parent != (folder.parent / "books").resolve() or file.is_symlink():
+        raise ValueError("请把节选放进 .course/books 后再试")
+    previous = folder / "personal.json"
+    if previous.exists():
+        previous.replace(folder / "personal.previous.json")
+    stats = {}
+    version, parts = prepare(file, folder, stats)
+    samples = ROOT / "docs/安装样例/真实书摘"
+    raw = file.read_text(encoding="utf-8-sig") if file.suffix.lower() == ".txt" else ""
+    if any(digest(re.sub(r"\s+", "", sample.read_text(encoding="utf-8-sig"))) ==
+           digest(re.sub(r"\s+", "", raw)) for sample in samples.glob("*.txt")):
+        raise ValueError("这是随仓库提供的样书，请另选章节")
+    ids = [point_id(version, i) for i in range(min(12, len(parts)))]
+    before = len(db.retrieve(name, ids=ids, with_payload=False))
+    ingest(db, name, model, file, folder, 12, prepared=(version, parts))
+    matches = db.retrieve(name, ids=ids, with_payload=True)
+    if {str(point.id): point.payload.get("text") for point in matches} != dict(zip(ids, parts)):
+        raise RuntimeError("该版本回读原文不符，请检查练习库")
+    vector = model.encode(question, normalize_embeddings=True).tolist()
+    hits = db.query_points(name, query=vector, limit=1, with_payload=True,
+        query_filter=models.Filter(must=[models.HasIdCondition(has_id=ids)])).points
+    if not hits:
+        raise RuntimeError("自选书没有命中，请检查集合")
+    hit = hits[0]
+    index = ids.index(str(hit.id))
+    if hit.payload.get("version") != version or hit.payload.get("text") != parts[index]:
+        raise RuntimeError("检索版本与原文不一致")
+    port = int(url.rsplit(":", 1)[1])
+    env = dict(Python=platform.python_version(), 系统=platform.system(),
+               Qdrant客户端=package_version("qdrant-client"), Qdrant服务端=db.info().version,
+               主机端口=port, 向量维数=len(vector), 练习库=name[-12:], **docker_facts(port, name))
+    stats.update(版本=version[:16], 本批原有=before, 新增=len(ids)-before, 回读=len(matches),
+                 问题=question, 段号=index+1, 相似度=round(hit.score, 4),
+                 命中=" ".join(parts[index].split())[:60], 练习库=name[-12:])
+    print("将随下一次打包写入 01 和 02，请核对，勿含个人信息：", env, stats)
+    store(folder / "personal.json", {"环境": env, "自选书": stats})
+    print("本机截图地址（仅在本机浏览器打开）", f"{url}/collections/{name}/points/{hit.id}?with_vector=false")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("books", type=Path, nargs="*")
@@ -105,7 +182,10 @@ def main():
     ap.add_argument("--limit", type=int, default=12, help="每书最多段数，0 表示全部")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--query", action="append", default=[])
+    ap.add_argument("--personal", metavar="问题", help="自选书实验，保存用于打包的实测摘要")
     args = ap.parse_args()
+    if args.personal is not None and (not args.apply or len(args.books) != 1 or args.limit != 12 or args.query):
+        ap.error("自选实验需要一本书、--apply 和 --personal 问题，使用默认段数")
     url = args.url
     folder = ROOT / ".course" / "library"
     if (not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", url)
@@ -143,7 +223,12 @@ def main():
             db.create_collection(name, vectors_config=models.VectorParams(size=1024, distance=models.Distance.COSINE))
         print(name, "原有点数", db.count(name).count)
         model = SentenceTransformer(str(get_model_path()), device="cpu", local_files_only=True)
-        if args.apply:
+        if args.personal is not None:
+            try:
+                personal(db, name, model, args.books[0], folder, url, args.personal)
+            except Exception as exc:
+                ap.error(f"实验失败，请核对摘要并重试：{exc}")
+        elif args.apply:
             for f in args.books:
                 try:
                     ingest(db, name, model, f, folder, args.limit)

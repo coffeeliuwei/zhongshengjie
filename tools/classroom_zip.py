@@ -1,5 +1,9 @@
-"""本地打包或检查一阶段作业。只读取约定的四份材料。"""
+"""本地打包或检查一阶段作业。打包时可附加本机实验摘要。"""
 import argparse
+import base64
+import struct
+import zlib
+import json
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -18,6 +22,7 @@ def review(contents):
     """正文和跨版本的可复核提示，不用机器代替教师判断。"""
     idea, draft, decision, final = [contents[name].decode("utf-8-sig").strip()
                                     for name in FILES]
+    idea = idea.partition("## 本机实测 · 环境")[0]
     notes = []
     body = draft.split("## 鉴赏建议", 1)[0].split("## 使用记录", 1)[0]
     def clean(t):
@@ -59,10 +64,155 @@ def review(contents):
     return notes
 
 
-def pack(folder, output):
+ROOT = Path(__file__).resolve().parents[1]
+LIBRARY = ROOT / ".course/library"
+FIELDS = {
+    "环境": "系统 Python Docker引擎 主机端口 Docker映射 数据挂载 容器摘要 Qdrant客户端 Qdrant服务端 向量维数 练习库".split(),
+    "自选书": "练习库 原稿摘要 清洗摘要 原字数 清洗字数 合格段数 去重段数 版本 本批原有 新增 回读 问题 段号 相似度 命中".split(),
+}
+
+
+def attach(contents, receipt):
+    for filename, (section, keys) in zip(FILES, FIELDS.items()):
+        record = receipt.get(section)
+        if not isinstance(record, dict) or set(record) != set(keys):
+            raise ValueError("实验摘要字段不符，请重跑自选书实验")
+        text = contents[filename].decode("utf-8-sig")
+        heading = "## 本机实测 · " + section
+        if heading in text:
+            raise ValueError("原稿已有实测块，请使用未附加摘要的作业原稿")
+        lines = [heading]
+        for key in keys:
+            value = str(record[key])
+            if not value.isprintable() or len(value) > 100:
+                raise ValueError("实测值格式不符，请检查 " + key)
+            lines.append(f"- {key}：{value}")
+        contents[filename] = (text.rstrip() + "\n\n" + "\n".join(lines) + "\n").encode()
+
+
+SHOTS = ("docker", "qdrant")
+LIMIT = 2 * 1024 * 1024
+
+
+def png_ok(data):
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > LIMIT:
+        return False
+    pos = 8
+    image = False
+    while pos + 12 <= len(data):
+        size = int.from_bytes(data[pos:pos+4], "big")
+        tag = data[pos+4:pos+8]
+        end = pos + size + 12
+        if end > len(data) or zlib.crc32(data[pos+4:end-4]) != int.from_bytes(data[end-4:end], "big"):
+            return False
+        if pos == 8:
+            if tag != b"IHDR" or size != 13:
+                return False
+            w, h = struct.unpack(">II", data[16:24])
+            if not (w and h and w * h <= 25000000):
+                return False
+        if tag == b"IDAT" and size:
+            image = True
+        if tag == b"IEND":
+            return image and end == len(data) and not size
+        pos = end
+    return False
+
+
+def picture(text, label):
+    match = re.search(r"^!\[" + label + r"\]\(data:image/png;base64,([A-Za-z0-9+/=]+)\)$", text, re.M)
+    if match and len(match[1]) <= 2800000:
+        try:
+            if png_ok(base64.b64decode(match[1], validate=True)):
+                return match[1]
+        except ValueError:
+            pass
+    return ""
+
+
+def attach_pictures(contents, folder):
+    for label in SHOTS:
+        path = folder / (label + ".png")
+        if not path.exists():
+            continue
+        if path.is_symlink() or path.stat().st_size > LIMIT or not png_ok(data := path.read_bytes()):
+            raise ValueError(f"{path.name} 请重新截为 2 MiB 以内的 PNG 局部图")
+        encoded = base64.b64encode(data).decode("ascii")
+        contents[FILES[0]] += f"\n\n![{label}](data:image/png;base64,{encoded})\n".encode()
+
+
+def picture_notes(contents):
+    text = contents[FILES[0]].decode("utf-8-sig")
+    images = [picture(text, label) for label in SHOTS]
+    notes = [f"01 缺少有效的 {label}.png 本机截图" for label, image in zip(SHOTS, images) if not image]
+    if images[0] and images[0] == images[1]:
+        notes.append("两张截图完全相同，请分别截取 Docker 和 Qdrant")
+    examples = ROOT / "docs/images/实训一"
+    for file in (*examples.glob("docker*.png"), *examples.glob("q-*.png")):
+        if file.stat().st_size <= LIMIT and base64.b64encode(file.read_bytes()).decode("ascii") in images:
+            notes.append("发现指导书原图，请截取自己电脑上的运行结果")
+            break
+    return notes
+
+
+def evidence_notes(contents):
+    idea, draft, decision, final = (contents[n].decode("utf-8-sig") for n in FILES)
+    records = []
+    for section, text in (("环境", idea), ("自选书", draft.partition("## 使用记录")[2])):
+        block = text.partition("## 本机实测 · " + section)[2]
+        fields = dict(re.findall(r"^- (\S+?)：([^\n]+)$", block, re.M))
+        if not all(fields.get(k, "").strip() for k in FIELDS[section]):
+            return ["未找到完整本机实验摘要，请按第 5 次课完成自选书实验后重新打包"]
+        records.append(fields)
+    env, book = records
+    notes = []
+    if env["练习库"] != book["练习库"] or not re.fullmatch("[0-9a-f]{12}", env["练习库"]):
+        notes.append("01 和 02 的练习库标识需要核对")
+    if "未核实" in env.values():
+        notes.append("Docker 信息未核实，请在 01 说明实际检查结果或受阻位置")
+    elif env["Docker映射"] != env["主机端口"] + "→6333":
+        notes.append("Docker 端口与数据库配置不一致")
+    try:
+        total, unique, old, added, count, segment = (
+            int(book[key]) for key in ("合格段数", "去重段数", "本批原有", "新增", "回读", "段号"))
+        if not (int(env["向量维数"]) == 1024 and int(book["原字数"]) > 0
+                and int(book["清洗字数"]) > 0 and total >= unique >= 1
+                and 0 <= old <= count == old + added == min(unique, 12)
+                and 1 <= segment <= count and -1.001 <= float(book["相似度"]) <= 1.001):
+            notes.append("请核对维数、段数、回读和命中结果")
+    except ValueError:
+        notes.append("实测数字无法读取")
+    if not re.search(r"(?m)^下载页面[：:][ \t]*https?://[^\s]+", draft.partition("## 使用记录")[2]):
+        notes.append("02 请写自己实际下载的电子书公开页面网址")
+    for field in ("书源", "清洗对照"):
+        if not re.search(r"(?m)^" + field + r"[：:][ \t]*\S", draft.partition("## 使用记录")[2]):
+            notes.append("02 使用记录缺少" + field)
+    line = re.search(r"(?m)^定稿对应句[：:][ \t]*(.+)$", decision)
+    quote = line[1].strip().strip("“”") if line else ""
+    if not quote or quote not in final:
+        notes.append("03 的定稿对应句需要逐字出现在 04")
+    if not re.search(r"(?m)^借鉴判断[：:][ \t]*\S", decision):
+        notes.append("03 请说明为什么采用或放弃自选书的命中内容")
+    return notes
+
+
+def pack(folder, output, library=None):
     if output.suffix.lower() != ".zip":
         raise ValueError("请使用 .zip 文件名，保留原始材料")
     contents = {name: checked((folder / name).read_bytes(), name) for name in FILES}
+    if library and (library / "personal.json").is_file():
+        receipt = json.loads((library / "personal.json").read_text(encoding="utf8"))
+        conf = json.loads((library / "instance.json").read_text(encoding="utf8"))
+        if not isinstance(receipt, dict) or not isinstance(conf, dict):
+            raise ValueError("请核对练习库和实测摘要")
+        attach(contents, receipt)
+        env = receipt["环境"]
+        if (conf.get("collection", "")[-12:] != env["练习库"]
+                or conf.get("url") != f"http://127.0.0.1:{env['主机端口']}"):
+            raise ValueError("实测摘要与当前练习库不同，请重新做自选实验")
+    attach_pictures(contents, folder)
+    if sum(map(len, contents.values())) > 8 * 1024 * 1024:
+        raise ValueError("含图材料超过 8 MiB，请缩小截图范围")
     with NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
         temporary = Path(tmp.name)
     try:
@@ -74,13 +224,14 @@ def pack(folder, output):
         temporary.unlink(missing_ok=True)
 
 
-def check(path):
+def check(path, evidence=False):
     with ZipFile(path) as archive:
         if sorted(archive.namelist()) != sorted(FILES):
             raise ValueError("压缩包根目录应有以下四份材料：" + "、".join(FILES))
         if sum(info.file_size for info in archive.infolist()) > 8 * 1024 * 1024:
-            raise ValueError("四份纯文字超过 8 MiB，请检查是否误装其他内容")
-        return review({name: checked(archive.read(name), name) for name in FILES})
+            raise ValueError("四份含图材料超过 8 MiB，请检查是否误装其他内容")
+        contents = {name: checked(archive.read(name), name) for name in FILES}
+        return review(contents) + (picture_notes(contents) + evidence_notes(contents) if evidence else [])
 
 
 def main():
@@ -93,11 +244,11 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == "pack":
-            pack(args.folder, args.zip)
-        notes = check(args.zip)
+            pack(args.folder, args.zip, LIBRARY)
+        notes = check(args.zip, evidence=True)
     except (OSError, ValueError, BadZipFile, RuntimeError) as exc:
         parser.exit(1, f"检查失败：{exc}\n")
-    print("仅检查材料，未验证环境、入库或本人操作。请参加课堂核验，按老师开放时间提交。")
+    print("只检查材料与实验记录的一致性，不证明本人操作。早期 ZIP 可继续完善，最后只交更新版。")
     print(f"四份材料齐全且可读：{args.zip.resolve()}")
     for note in notes:
         print("交前复核：" + note)

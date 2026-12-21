@@ -59,3 +59,56 @@ def test_technical_notes_are_scoped_and_advisory(tmp_path):
     notes = z.check(out)
     for number, field in (("01", "环境验证"), ("02", "入库对照"), ("03", "改进设计")):
         assert any(note.startswith(number) and field in note for note in notes)
+
+
+def test_personal_roundtrip(tmp_path, monkeypatch):
+    import json
+    data = sample()
+    data[z.FILES[1]] += "\n书源：公版作品第六回\n下载页面：https://example.org/book\n清洗对照：保留短句".encode()
+    data[z.FILES[2]] += "\n借鉴判断：保留动作\n定稿对应句：她把证放回去了。".encode()
+    for name, body in data.items():
+        (tmp_path / name).write_bytes(body)
+    dest = tmp_path / "个人.zip"
+    z.pack(tmp_path, dest, tmp_path)
+    assert z.check(dest, evidence=True)
+    receipt = {label: dict.fromkeys(keys, "实测") for label, keys in z.FIELDS.items()}
+    receipt["环境"].update(主机端口=16512, Docker映射="16512→6333", 练习库="123456abcdef", 向量维数=1024)
+    receipt["自选书"].update(练习库="123456abcdef", 原字数=15000, 清洗字数=13000, 合格段数=35,
+                         去重段数=34, 本批原有=12, 新增=0, 回读=12, 段号=5, 相似度=0.6)
+    (tmp_path / "instance.json").write_text(json.dumps({
+        "collection": "book_lab_" + "0"*20 + "123456abcdef", "url": "http://127.0.0.1:16512"}))
+    record = tmp_path / "personal.json"
+    record.write_text(json.dumps(receipt))
+    z.pack(tmp_path, dest, tmp_path)
+    assert "docker.png" in str(z.check(dest, evidence=True))
+    for label, image in zip(z.SHOTS, ["docker-container.png", "q-list.png"]):
+        (tmp_path / (label + ".png")).write_bytes((z.ROOT / "docs/images/实训一" / image).read_bytes())
+    z.pack(tmp_path, dest, tmp_path)
+    assert "指导书原图" in str(z.check(dest, evidence=True))
+    monkeypatch.setattr(z, "ROOT", tmp_path)
+    assert not z.check(dest, evidence=True)
+    with ZipFile(dest) as archive:
+        assert len(archive.namelist()) == 4
+    assert (tmp_path / z.FILES[0]).read_bytes() == data[z.FILES[0]]
+    receipt["自选书"]["新增"] = 9
+    record.write_text(json.dumps(receipt))
+    z.pack(tmp_path, dest, tmp_path)
+    assert "回读" in str(z.check(dest, evidence=True))
+    receipt["环境"]["练习库"] = "000000000000"
+    record.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError):
+        z.pack(tmp_path, dest, tmp_path)
+
+
+def test_docker_scoped_summary(monkeypatch):
+    from tools.book_lab import docker_facts
+    import subprocess
+    from types import SimpleNamespace
+    def run(cmd, **kwargs):
+        return SimpleNamespace(stdout={"version": "28.1.0", "ps":
+            "abcde1234567 127.0.0.1:16512->6333/tcp", "inspect": "volume"}[cmd[1]])
+    monkeypatch.setattr(subprocess, "run", run)
+    facts = docker_facts(16512, "one")
+    assert facts["数据挂载"] == "volume" and "abcde1234567" not in str(facts)
+    assert facts["容器摘要"] != docker_facts(16512, "two")["容器摘要"]
+    assert docker_facts(6333, "one")["Docker映射"] == "未核实"
