@@ -12,6 +12,10 @@ phase_sub 字段用于表示半步阶段（如 "5.5"），避免 int 字段存�
 """
 
 import json
+import os
+import tempfile
+import time
+from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Optional, List
@@ -23,6 +27,17 @@ except ImportError:
 
     def get_project_root() -> Path:
         return Path(__file__).resolve().parents[2]
+
+
+def _write_json(path, record):
+    data = json.dumps(asdict(record), ensure_ascii=False, indent=2)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        draft = Path(tmp.name)
+    try:
+        draft.write_text(data, encoding="utf-8")
+        os.replace(draft, path)
+    finally:
+        draft.unlink(missing_ok=True)
 
 
 @dataclass
@@ -101,10 +116,7 @@ class CheckpointManager:
         )
         filename = f"ch{chapter:03d}_scene{scene_index:03d}_summary.json"
         filepath = self.checkpoint_dir / filename
-        filepath.write_text(
-            json.dumps(asdict(record), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        _write_json(filepath, record)
         return str(filepath)
 
     def load_chapter_summaries(self, chapter: int) -> List[SceneSummary]:
@@ -166,43 +178,51 @@ class CheckpointManager:
             pending_actions=pending_actions or [],
             note=note,
         )
-        filename = f"ch{chapter:03d}_phase{phase}_checkpoint.json"
-        if phase_sub:
-            filename = f"ch{chapter:03d}_phase{phase}_{phase_sub}_checkpoint.json"
+        filename = f"ch{chapter:03d}_phase{phase}_{time.time_ns()}_{uuid4().hex}_checkpoint.json"
         filepath = self.checkpoint_dir / filename
-        filepath.write_text(
-            json.dumps(asdict(cp), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        _write_json(filepath, cp)
         return str(filepath)
 
     def load_latest_checkpoint(self, chapter: int) -> Optional[WorkflowCheckpoint]:
-        """加载章节最新断点。"""
+        return self._read_latest(chapter)[0]
+
+    def _read_latest(self, chapter):
         files = sorted(
             self.checkpoint_dir.glob(f"ch{chapter:03d}_*_checkpoint.json"),
-            key=lambda f: f.stat().st_mtime,
+            key=lambda f: (f.stat().st_mtime_ns, f.name),
             reverse=True,
         )
-        if not files:
-            return None
-        try:
-            data = json.loads(files[0].read_text(encoding="utf-8"))
-            return WorkflowCheckpoint(**data)
-        except Exception as e:
-            print(f"[!] checkpoint 文件损坏或格式错误: {files[0].name}: {e}")
-            return None
+        for index, path in enumerate(files):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                cp = WorkflowCheckpoint(**data)
+                if (type(cp.chapter) is not int or cp.chapter != chapter
+                        or type(cp.phase) is not int or not 0 <= cp.phase <= 8
+                        or any(type(i) is not int or i < 0 for i in (cp.scene_index, cp.scene_total))
+                        or not isinstance(cp.pending_actions, list)
+                        or not all(isinstance(x, str) for x in cp.pending_actions)
+                        or type(cp.can_resume) is not bool):
+                    raise ValueError("断点字段不合法或章节不符")
+                return cp, bool(index)
+            except (OSError, TypeError, ValueError) as exc:
+                print(f"[!] 跳过损坏的断点 {path.name}: {exc}")
+        return None, bool(files)
 
     def get_resume_description(self, chapter: int) -> str:
         """返回可读的断点恢复说明（供 generate_resume_prompt 使用）。"""
-        cp = self.load_latest_checkpoint(chapter)
+        cp, skipped = self._read_latest(chapter)
         if not cp:
-            return ""
+            return "本章断点全部不可读，请停止并核对原稿。" if skipped else ""
+        if not cp.can_resume:
+            return "此断点禁止继续，请核对原稿。"
 
         phase_label = f"阶段{cp.phase}"
         if cp.phase_sub:
             phase_label = f"阶段{cp.phase}.{cp.phase_sub}"
 
         parts = [f"上次中断于第{cp.chapter}章 {phase_label}"]
+        if skipped:
+            parts.insert(0, "最新断点损坏，以下为旧记录，请先对照原稿并确认再继续")
         if cp.scene_index:
             parts.append(f"场景 {cp.scene_index}/{cp.scene_total or '?'}")
         if cp.active_writer:

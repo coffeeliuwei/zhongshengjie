@@ -162,9 +162,25 @@ class HybridSyncManager:
         os.environ["HF_HOME"] = BGE_M3_CACHE_DIR
         self._model_path = (get_model_path() if HAS_CONFIG_LOADER else None) or BGE_M3_MODEL_NAME
 
+    def _check_course_target(self):
+        """首次配置后的课堂副本不得因换终端而写入其他实例。"""
+        root = Path(__file__).resolve().parents[2]
+        if not (root / ".course" / "original.json").is_file():
+            return
+        cfg = json.loads((root / "config.json").read_text(encoding="utf-8-sig"))
+        db = cfg["database"]
+        expected = f"http://127.0.0.1:{int(db['qdrant_port'])}"
+        if (not self.use_docker or self.project_dir.resolve() != root
+                or db["qdrant_url"] != expected or self.docker_url.rstrip("/") != expected):
+            raise ValueError("练习项目或数据库与课堂配置不一致，已停止同步。请检查当前终端和端口。")
+        model = Path(cfg["model"]["model_path"]).resolve()
+        if not model.is_dir() or Path(self._model_path).resolve() != model:
+            raise ValueError("课堂模型目录不存在或被覆盖，请先核对模型路径。")
+
     def _get_client(self) -> QdrantClient:
         """获取 Qdrant 客户端"""
         if self._client is None:
+            self._check_course_target()
             if self.use_docker:
                 try:
                     self._client = QdrantClient(url=self.docker_url, timeout=300)
@@ -446,6 +462,24 @@ class HybridSyncManager:
         found = self._get_client().retrieve(key, ids=[uid], with_payload=True)
         return bool(found and found[0].payload.get("content") == data["content"])
 
+    @staticmethod
+    def _conversation_record(text, filename):
+        """按 TechniqueExtractor 的文件格式还原，原文里的标题不再拆成技法。"""
+        header, marker, source = text.partition("## 素材来源\n\n```\n")
+        if "> **来源**: 用户对话提炼" not in header.split("\n---", 1)[0]:
+            return None
+        title = header.splitlines()[0]
+        dim = next((line.removeprefix("> **维度**: ").strip() for line in header.splitlines()
+                    if line.startswith("> **维度**: ")), "")
+        source = source.rstrip("\n")
+        if not (title.startswith("# ") and dim and marker and source.endswith("\n```")):
+            raise ValueError(f"{filename} 对话技法文件不完整，请核对原文")
+        def items(label):
+            block = header.partition("## " + label + "\n")[2].split("\n## ", 1)[0]
+            return [line[2:] for line in block.splitlines() if line.startswith("- ")]
+        return dict(name=title[2:], dimension=dim, elements=items("核心要素"),
+                    applicable_scenes=items("适用场景"), content=source[:-4], source_file=filename)
+
     def sync_techniques(self, rebuild: bool = False) -> int:
         """同步创作技法"""
         print("\n" + "=" * 60)
@@ -477,6 +511,8 @@ class HybridSyncManager:
 
         # 提取技法
         techniques = []
+        approved = []
+        failed = []
         for md_file in md_files:
             try:
                 parent_dir = md_file.parent.name
@@ -488,6 +524,11 @@ class HybridSyncManager:
 
                 with open(md_file, "r", encoding="utf-8") as f:
                     content = f.read()
+
+                record = self._conversation_record(content, md_file.name)
+                if record:
+                    approved.append(record)
+                    continue
 
                 file_title = md_file.stem
                 for line in content.split("\n")[:5]:
@@ -515,12 +556,18 @@ class HybridSyncManager:
                     )
 
             except Exception as e:
+                failed.append(md_file.name)
                 print(f"  [跳过] {md_file}: {e}")
 
-        print(f"  提取技法条目: {len(techniques)} 条")
+        if failed:
+            raise RuntimeError(f"技法读取失败，请先检查文件: {failed}")
+        print(f"  普通技法 {len(techniques)} 条，对话技法 {len(approved)} 条")
 
+        for record in approved:
+            if not self.save_candidate(record):
+                raise RuntimeError(f"对话技法回读失败: {record['source_file']}")
         if not techniques:
-            return 0
+            return len(approved)
 
         # 批量编码
         texts = [t["content"] for t in techniques]
@@ -571,8 +618,9 @@ class HybridSyncManager:
         # 批量上传
         self._upload_points(collection_name, points)
 
-        print(f"  [OK] 已同步 {len(points)} 条创作技法")
-        return len(points)
+        total = len(points) + len(approved)
+        print(f"  [OK] 已同步 {total} 条创作技法")
+        return total
 
     def sync_cases(self, rebuild: bool = False) -> int:
         """同步案例库"""
@@ -876,13 +924,14 @@ class HybridSyncManager:
                 continue
 
             name_match = re.search(
-                r"^## [一二三四五六七八九十]+、[^：]*：?(.+)$",
+                r"^## [一二三四五六七八九十]+、([^\r\n]+)$",
                 part,
                 re.MULTILINE,
             )
 
             if name_match:
-                tech_name = name_match.group(1).strip()
+                title = name_match.group(1).strip()
+                tech_name = re.split("[：:]", title, maxsplit=1)[-1].strip() or title
                 sections.append(
                     {
                         "name": tech_name,
@@ -937,7 +986,8 @@ if __name__ == "__main__":
     elif args.sync == "novel":
         sync.sync_novel_settings(rebuild=args.rebuild)
     elif args.sync == "technique":
-        sync.sync_techniques(rebuild=args.rebuild)
+        if not sync.sync_techniques(rebuild=args.rebuild):
+            parser.exit(1, "没有同步任何技法，请核对目录与数据库。\n")
     elif args.sync == "case":
         sync.sync_cases(rebuild=args.rebuild)
     elif args.sync == "technique-json":

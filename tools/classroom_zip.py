@@ -97,6 +97,7 @@ def main():
         notes = check(args.zip)
     except (OSError, ValueError, BadZipFile, RuntimeError) as exc:
         parser.exit(1, f"检查失败：{exc}\n")
+    print("仅检查材料，未验证环境、入库或本人操作。请参加课堂核验，按老师开放时间提交。")
     print(f"四份材料齐全且可读：{args.zip.resolve()}")
     for note in notes:
         print("交前复核：" + note)

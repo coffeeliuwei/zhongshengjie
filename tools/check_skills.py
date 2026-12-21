@@ -12,6 +12,7 @@ NAMES = ("novel-workflow novel-inspiration-ingest novelist-technique-search "
 def check(root, repair=False):
     missing = []
     invalid = []
+    entries = {}
     for folder in ("skills/novel", ".agents/skills", ".codebuddy/skills", ".workbuddy/skills"):
         count = 0
         for name in NAMES:
@@ -37,6 +38,9 @@ def check(root, repair=False):
                     "description:" not in header[1] or
                     f"(../../../skills/novel/{name}/SKILL.md)" not in header[2])):
                 invalid.append(rel)
+                continue
+            if not original and entries.setdefault(name, header[1]) != header[1]:
+                invalid.append(rel + " 与其他客户端的技能名称或描述不一致")
                 continue
             count += 1
         print(f"{folder:20} {count:2}/11")

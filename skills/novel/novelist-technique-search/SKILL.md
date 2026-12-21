@@ -3,6 +3,8 @@ name: novelist-technique-search
 description: "技法检索技能 - 通过BGE-M3混合检索(Dense+Sparse+ColBERT)语义检索创作技法，支持维度/作家过滤。"
 ---
 
+**仅限《第十三张借书证》实训**　先核对课堂配置。查询失败给出真实错误和一项复查操作，不自行换库或重建。 课堂核验时暂停代操作、代答，不猜测实测值。详见 [课堂核验](../../../docs/实训一_课堂核验.md)。
+
 **实训一优先规则**　遇到《第十三张借书证》时，先读 docs/实训一_从网上找书到多智能体写作.md。项目技能名为 zhongshengjie- 加上 skills/novel 下的目录名。没有原生技能入口就直接读取对应 SKILL.md，注明顺序执行。只读练习资料，只由主助手经学生确认更新四份作业。不得套用下文作者项目的固定路径、私人记忆、全库同步、角色设定或自动归档。先确认临时参考、提案或入库范围，默认只参考。写作中途保存场景、末句、待定选择，返回后逐项核对，定稿后只给建议。
 
 
@@ -48,12 +50,6 @@ pip install qdrant-client FlagEmbedding
 ```bash
 # 在项目根目录下运行
 python -m modules.knowledge_base.hybrid_sync_manager --sync technique
-```
-
-或使用迁移脚本：
-
-```bash
-python tools/migrate_to_bge_m3.py --execute --skip-cases
 ```
 
 ---
@@ -271,11 +267,9 @@ python -m modules.knowledge_base.hybrid_search_manager --stats
 项目根目录/
 ├── .vectorstore/
 │   └── bge_m3_config.py              # BGE-M3 配置
-├── modules/knowledge_base/
-│   ├── hybrid_sync_manager.py        # 混合同步管理器
-│   └── hybrid_search_manager.py      # 混合检索管理器
-└── tools/
-    └── migrate_to_bge_m3.py          # 迁移脚本
+└── modules/knowledge_base/
+    ├── hybrid_sync_manager.py        # 混合同步管理器
+    └── hybrid_search_manager.py      # 混合检索管理器
 ```
 
 ---
