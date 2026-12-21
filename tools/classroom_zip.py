@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
-FILES = ("01-构思.md", "02-初稿与建议.md", "03-我的决定.md", "04-定稿.md")
+FILES = ("01-构思.md", "02-初稿与建议.md", "03-我的决定.md", "04-定稿.md", "05-自由创作.md")
 
 
 def checked(data, name):
@@ -18,9 +18,17 @@ def checked(data, name):
     return data
 
 
+def chapters(text):
+    """仅按独立二级章标题分段，避免把正文中的章名算作标题。"""
+    parts = re.split(r"(?m)^##[ \t]+第([一二三四五六七八九十\d]+)章[^\n]*$", text)
+    if parts[1::2] != list("一二三"):
+        return []
+    return [part.strip() for part in parts[2::2]]
+
+
 def review(contents):
     """正文和跨版本的可复核提示，不用机器代替教师判断。"""
-    idea, draft, decision, final = [contents[name].decode("utf-8-sig").strip()
+    idea, draft, decision, final, original = [contents[name].decode("utf-8-sig").strip()
                                     for name in FILES]
     idea = idea.partition("## 本机实测 · 环境")[0]
     notes = []
@@ -35,9 +43,27 @@ def review(contents):
     advice = draft.partition("## 鉴赏建议")[2].partition("## 使用记录")[0]
     if len(clean(advice)) < 8:
         notes.append("02 请保留针对初稿原句的具体建议")
-    count = len(clean(final))
-    if not 1500 <= count <= 3000:
-        notes.append(f"04 正文约 {count} 字，目标 1500～3000 字，请核对篇幅")
+    initial, finished = chapters(body), chapters(final)
+    if not initial or not all(clean(part) for part in initial):
+        notes.append("02 鉴赏建议前请按顺序保留三章初稿，每章用 ## 第一章 这样的标题")
+    count = sum(len(clean(part)) for part in finished) if finished else len(clean(final))
+    if not 3000 <= count <= 4500:
+        notes.append(f"04 正文约 {count} 字，目标 3000～4500 字，请核对篇幅")
+    if not finished:
+        notes.append("04 请按顺序使用 ## 第一章、## 第二章、## 第三章")
+    else:
+        for n, part in zip("一二三", finished):
+            if len(clean(part)) < 800:
+                notes.append(f"04 第{n}章不足 800 字，请检查是否只交了提纲")
+            label = f"第{n}章证据"
+            found = re.search(r"(?m)^" + label + r"[：:][ \t]*(.+)$", decision)
+            excerpt = found[1].strip() if found else ""
+            if not excerpt or excerpt not in part:
+                notes.append(f"03 的{label}需要逐字出现在 04 第{n}章正文")
+        if len({clean(part) for part in finished}) != 3:
+            notes.append("04 有重复章节，请核对版本")
+    if not re.search(r"(?m)^跨章复核[：:][ \t]*\S", decision):
+        notes.append("03 请说明跨章复核时发现的问题和处理依据")
     if len({clean(t) for t in (idea, body, decision, final)}) < 4:
         notes.append("有两份材料的正文相同，请核对是否误用定稿覆盖了初稿")
     if "## 鉴赏建议" not in draft or "## 使用记录" not in draft:
@@ -61,6 +87,19 @@ def review(contents):
         notes.append("03 请核对修改决定和理由")
     if any(mark in decision for mark in ("[原句]", "[概括建议]", "[接受")):
         notes.append("03 还有未换掉的示例文字")
+    story, marker, log = original.partition("## 创作记录")
+    if not re.search(r"(?m)^# [^\s#]", story):
+        notes.append("05 请用 # 自己的书名 写出作品标题")
+    if len(clean(story)) < 1500:
+        notes.append("05 自由创作正文至少 1500 字，创作记录不计入")
+    if clean(story) and (clean(story) in clean(final) or clean(story) in clean(body)):
+        notes.append("05 与命题稿正文重合，请提交另一部原创小说")
+    for key in ("我的构思", "项目使用", "我的取舍"):
+        if not marker or not re.search(r"(?m)^" + key + r"[：:][ \t]*\S", log):
+            notes.append("05 创作记录缺少" + key)
+    quote = re.search(r"(?m)^作品原句[：:][ \t]*(.+)$", log)
+    if not quote or not quote[1].strip() or quote[1].strip() not in story:
+        notes.append("05 的作品原句应逐字出现在自由创作正文里")
     return notes
 
 
@@ -156,7 +195,7 @@ def picture_notes(contents):
 
 
 def evidence_notes(contents):
-    idea, draft, decision, final = (contents[n].decode("utf-8-sig") for n in FILES)
+    idea, draft, decision, final, original = (contents[n].decode("utf-8-sig") for n in FILES)
     records = []
     for section, text in (("环境", idea), ("自选书", draft.partition("## 使用记录")[2])):
         block = text.partition("## 本机实测 · " + section)[2]
@@ -199,6 +238,8 @@ def evidence_notes(contents):
 def pack(folder, output, library=None):
     if output.suffix.lower() != ".zip":
         raise ValueError("请使用 .zip 文件名，保留原始材料")
+    if not (folder / FILES[-1]).is_file():
+        raise ValueError("缺少必交的 05-自由创作.md。已有四份请保留，完成独立作品后再打包。")
     contents = {name: checked((folder / name).read_bytes(), name) for name in FILES}
     if library and (library / "personal.json").is_file():
         receipt = json.loads((library / "personal.json").read_text(encoding="utf8"))
@@ -226,10 +267,12 @@ def pack(folder, output, library=None):
 
 def check(path, evidence=False):
     with ZipFile(path) as archive:
+        if sorted(archive.namelist()) == sorted(FILES[:-1]):
+            raise ValueError("这是旧版四文件练习包，请保留原稿，补齐必交的 05-自由创作.md 后重新打包")
         if sorted(archive.namelist()) != sorted(FILES):
-            raise ValueError("压缩包根目录应有以下四份材料：" + "、".join(FILES))
+            raise ValueError("压缩包根目录应有以下五份材料：" + "、".join(FILES))
         if sum(info.file_size for info in archive.infolist()) > 8 * 1024 * 1024:
-            raise ValueError("四份含图材料超过 8 MiB，请检查是否误装其他内容")
+            raise ValueError("五份含图材料超过 8 MiB，请检查是否误装其他内容")
         contents = {name: checked(archive.read(name), name) for name in FILES}
         return review(contents) + (picture_notes(contents) + evidence_notes(contents) if evidence else [])
 
@@ -249,7 +292,7 @@ def main():
     except (OSError, ValueError, BadZipFile, RuntimeError) as exc:
         parser.exit(1, f"检查失败：{exc}\n")
     print("只检查材料与实验记录的一致性，不证明本人操作。早期 ZIP 可继续完善，最后只交更新版。")
-    print(f"四份材料齐全且可读：{args.zip.resolve()}")
+    print(f"五份材料齐全且可读：{args.zip.resolve()}")
     for note in notes:
         print("交前复核：" + note)
     if not notes:

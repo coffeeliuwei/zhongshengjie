@@ -8,9 +8,13 @@ from tools import classroom_doctor as doctor
 
 def sample():
     parts = ["背面的字，先放一条线索，最后付出代价做了决定。\n环境验证：检查了端口\n架构解释：写手参考命中段落",
-             "门响了三次。" * 30 + "\n## 鉴赏建议\n门响了三次。建议删去第二次。\n## 使用记录\n写手：助手\n入库对照：尚未完成\n检索：未执行",
-             "初稿原句：门响了三次。\n我的决定：保留\n理由：这是约定\n排错复测：检查地址后复查\n改进设计：显示来源",
-             "# 定稿\n" + "她把证放回去了。" * 230]
+             "## 第一章\n" + "门响了三次。" * 30 + "\n## 第二章\n他没见过她。\n## 第三章\n他没有归还。" + "\n## 鉴赏建议\n门响了三次。建议删去第二次。\n## 使用记录\n写手：助手\n入库对照：尚未完成\n检索：未执行",
+             "初稿原句：门响了三次。\n我的决定：保留\n理由：这是约定\n排错复测：检查地址后复查\n改进设计：显示来源\n第一章证据：她收起了证件。\n第二章证据：他发现了折痕。\n第三章证据：她把证放回去了。\n跨章复核：核对证件位置",
+             "# 定稿\n## 第一章\n" + "她收起了证件。" * 170 +
+             "\n## 第二章\n" + "他发现了折痕。" * 170 +
+             "\n## 第三章\n" + "她把证放回去了。" * 150,
+             "# 海边的灯塔\n" + "守塔人推开了门。" * 230 +
+             "\n## 创作记录\n我的构思：最后一班船\n项目使用：写手比较\n我的取舍：保留动作\n作品原句：守塔人推开了门。"]
     return {n: t.encode("utf8") for n, t in zip(z.FILES, parts)}
 
 
@@ -33,7 +37,7 @@ def test_round_trip(tmp_path):
 
 def test_review_mismatches():
     data = sample()
-    data[z.FILES[3]] = data[z.FILES[1]].split(b"##")[0]
+    data[z.FILES[3]] = data[z.FILES[1]].split("## 鉴赏建议".encode())[0]
     data[z.FILES[2]] = "初稿原句：找不到".encode()
     notes = " ".join(z.review(data))
     assert all(word in notes for word in ("相同", "理由", "逐字", "篇幅"))
@@ -88,7 +92,7 @@ def test_personal_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(z, "ROOT", tmp_path)
     assert not z.check(dest, evidence=True)
     with ZipFile(dest) as archive:
-        assert len(archive.namelist()) == 4
+        assert len(archive.namelist()) == 5
     assert (tmp_path / z.FILES[0]).read_bytes() == data[z.FILES[0]]
     receipt["自选书"]["新增"] = 9
     record.write_text(json.dumps(receipt))
@@ -112,3 +116,27 @@ def test_docker_scoped_summary(monkeypatch):
     assert facts["数据挂载"] == "volume" and "abcde1234567" not in str(facts)
     assert facts["容器摘要"] != docker_facts(16512, "two")["容器摘要"]
     assert docker_facts(6333, "one")["Docker映射"] == "未核实"
+
+def test_chapter_cross_checks():
+    data = sample()
+    data[z.FILES[2]] = data[z.FILES[2]].replace("她收起了证件。".encode(), "他发现了折痕。".encode())
+    assert any("第一章证据" in note for note in z.review(data))
+    data[z.FILES[3]] = data[z.FILES[3]].replace("## 第二章".encode(), "## 第三章".encode())
+    assert any("按顺序" in note for note in z.review(data))
+
+def test_free_story_required(tmp_path):
+    data = sample()
+    path = tmp_path / "旧版.zip"
+    with ZipFile(path, "w") as archive:
+        for name in z.FILES[:-1]:
+            archive.writestr(name, data[name])
+            (tmp_path / name).write_bytes(data[name])
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="05-自由创作"):
+        z.check(path)
+    with pytest.raises(ValueError, match="05-自由创作"):
+        z.pack(tmp_path, path)
+    assert path.read_bytes() == before
+    data[z.FILES[4]] = data[z.FILES[3]]
+    notes = " ".join(z.review(data))
+    assert "重合" in notes and "创作记录" in notes and "作品原句" in notes

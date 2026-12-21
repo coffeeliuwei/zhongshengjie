@@ -3028,7 +3028,7 @@
 - `def main()`
 
 ### `tools/classroom_zip.py`
-> 本地打包或检查一阶段作业。只读取约定的四份材料。
+> 本地打包或检查一阶段作业。打包五份材料，嵌入本机实验摘要与两张运行截图。
 
 - `def checked(data, name)`
 
