@@ -14,7 +14,14 @@ def project(tmp_path):
             dst = root / src.relative_to(ROOT)
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
+    route = "skills/novel/short-story.md"
+    shutil.copyfile(ROOT / route, root / route)
     return root
+
+
+def test_missing_route(project):
+    (project / "skills/novel/short-story.md").unlink()
+    assert check(project) == 1
 
 
 def test_download(project):

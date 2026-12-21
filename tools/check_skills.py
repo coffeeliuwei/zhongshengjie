@@ -44,6 +44,14 @@ def check(root, repair=False):
                 continue
             count += 1
         print(f"{folder:20} {count:2}/11")
+    route = "skills/novel/short-story.md"
+    try:
+        if "## 复核" not in (root / route).read_text(encoding="utf-8-sig"):
+            invalid.append(route)
+    except FileNotFoundError:
+        missing.append(route)
+    except (OSError, UnicodeError):
+        invalid.append(route)
     for item in invalid:
         print("请检查内容或链接（不会覆盖）", item)
     for item in missing:
