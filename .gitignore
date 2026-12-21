@@ -10,7 +10,7 @@
 # - 核心文档（README.md、docs/核心文档）
 # 
 # 不推送（需用户自行构建）：
-# - Skills源码（skills/）→ 安装到 ~/.agents/skills/
+# - 课堂技能原文和客户端入口随项目下载，不要求安装到全局目录
 # - 技法库数据（创作技法/*.md）
 # - 小说设定（设定/*.md）
 # - 案例数据（.case-library/cases/*.json/*.txt）

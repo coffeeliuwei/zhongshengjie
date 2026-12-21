@@ -1,6 +1,6 @@
 ---
 name: zhongshengjie-novel-inspiration-ingest
-description: "众生界小说素材入库工作流。用于明确要求吸收、分析、归档或同步创作素材、设定、技法、案例和灵感的任务。"
+description: "众生界小说素材入库工作流。用户提供片段、临时参考、分析悬念技法、提炼素材或提出归档请求时使用。临时参考只分析，不入库。"
 ---
 
 # zhongshengjie-novel-inspiration-ingest
