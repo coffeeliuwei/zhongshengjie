@@ -9,7 +9,7 @@ from tools.check_skills import ROOT, check
 @pytest.fixture
 def project(tmp_path):
     root = tmp_path / "课堂项目"
-    for folder in ("skills/novel", ".agents/skills", ".codebuddy/skills"):
+    for folder in ("skills/novel", ".agents/skills", ".codebuddy/skills", ".workbuddy/skills"):
         for src in (ROOT / folder).glob("*/SKILL.md"):
             dst = root / src.relative_to(ROOT)
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -21,8 +21,9 @@ def test_download(project):
     assert check(project) == 0
 
 
-def test_zip_missing(project):
-    target = next((project / ".codebuddy/skills").glob("*/SKILL.md"))
+@pytest.mark.parametrize("folder", [".codebuddy/skills", ".workbuddy/skills"])
+def test_zip_missing(project, folder):
+    target = next((project / folder).glob("*/SKILL.md"))
     target.unlink()
     assert check(project, repair=True) == 1
     assert not target.exists()

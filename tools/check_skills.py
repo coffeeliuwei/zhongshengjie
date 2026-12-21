@@ -12,7 +12,7 @@ NAMES = ("novel-workflow novel-inspiration-ingest novelist-technique-search "
 def check(root, repair=False):
     missing = []
     invalid = []
-    for folder in ("skills/novel", ".agents/skills", ".codebuddy/skills"):
+    for folder in ("skills/novel", ".agents/skills", ".codebuddy/skills", ".workbuddy/skills"):
         count = 0
         for name in NAMES:
             original = folder == "skills/novel"

@@ -55,10 +55,18 @@
 .case-library/dedup_index.pkl
 
 # ========================================
-# Skills源码 - 安装到 ~/.agents/skills/
+# 项目技能原文随仓库下载，保留其它本地技能的忽略规则
 # ========================================
 
 skills/
+!/skills/
+/skills/*
+!/skills/novel/
+/skills/novel/*
+!/skills/novel/novel-*/
+!/skills/novel/novelist-*/
+/skills/novel/*/*
+!/skills/novel/*/SKILL.md
 
 # ========================================
 # 小说提炼系统 - 运行时数据
@@ -85,7 +93,12 @@ skills/
 .obsidian/
 
 # WorkBuddy工具
-.workbuddy/
+.workbuddy/*
+!.workbuddy/skills/
+.workbuddy/skills/*
+!.workbuddy/skills/zhongshengjie-*/
+.workbuddy/skills/zhongshengjie-*/*
+!.workbuddy/skills/zhongshengjie-*/SKILL.md
 
 # 项目审核报告（本地文档）
 项目审核报告_AI工程评估.md

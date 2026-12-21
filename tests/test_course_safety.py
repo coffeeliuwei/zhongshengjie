@@ -136,4 +136,6 @@ def test_project_skill_mirrors():
     for source in skills:
         mirror = root / ".codebuddy/skills" / source.parent.name / "SKILL.md"
         assert source.read_text(encoding="utf8") == mirror.read_text(encoding="utf8")
+        desktop = root / ".workbuddy/skills" / source.parent.name / "SKILL.md"
+        assert desktop.read_text(encoding="utf8") == source.read_text(encoding="utf8")
         assert (root / "skills/novel" / source.parent.name.removeprefix("zhongshengjie-") / "SKILL.md").is_file()
