@@ -166,44 +166,22 @@ class BaseExtractor(ABC):
             from ebooklib import epub
 
             book = epub.read_epub(str(novel_path), options={"ignore_ncx": True})
-            content_parts = []
-            for item in book.get_items():
-                # Check if item is an HTML document (chapter content)
-                # EpubHtml items have get_body_content() or get_content()
-                if hasattr(item, "get_body_content"):
-                    try:
-                        html_content = item.get_body_content()
-                        if isinstance(html_content, bytes):
-                            html_content = html_content.decode("utf-8", errors="ignore")
-                        import re
-
-                        text = re.sub(r"<[^>]+>", "", html_content)
-                        text = re.sub(r"\s+", " ", text)
-                        if text.strip():
-                            content_parts.append(text.strip())
-                    except:
-                        pass
-                elif (
-                    hasattr(item, "get_content")
-                    and hasattr(item, "media_type")
-                    and item.media_type
-                    and "html" in item.media_type.lower()
-                ):
-                    try:
-                        html_content = item.get_content()
-                        if isinstance(html_content, bytes):
-                            html_content = html_content.decode("utf-8", errors="ignore")
-                        import re
-
-                        text = re.sub(r"<[^>]+>", "", html_content)
-                        text = re.sub(r"\s+", " ", text)
-                        if text.strip():
-                            content_parts.append(text.strip())
-                    except:
-                        pass
-            return "\n\n".join(content_parts) if content_parts else None
-        except Exception as e:
-            print(f"[WARN] Failed to read epub {novel_path}: {e}")
+            # OPF spine specifies reading order, manifest order does not.
+            from bs4 import BeautifulSoup
+            chapters = [book.get_item_with_id(ref) for ref, _ in book.spine]
+            if not any(chapters):
+                chapters = list(book.get_items())
+            parts = []
+            for item in chapters:
+                if item is None or "html" not in (item.media_type or "").lower():
+                    continue
+                body = BeautifulSoup(item.get_content(), "html.parser")
+                for tag in body.select("nav, script, style, head"):
+                    tag.decompose()
+                parts.append(body.get_text("\n", strip=True))
+            return "\n".join(parts).strip() or None
+        except Exception as exc:
+            print(f"[WARN] Failed to read epub {novel_path}: {exc}")
             return None
 
     def _read_mobi(self, novel_path: Path) -> Optional[str]:
@@ -230,10 +208,13 @@ class BaseExtractor(ABC):
             epub_path = Path(epub_path)
             if epub_path.exists():
                 try:
+                    if epub_path.suffix.lower() in {".html", ".htm", ".xhtml"}:
+                        from bs4 import BeautifulSoup
+                        return BeautifulSoup(epub_path.read_bytes(), "html.parser").get_text("\n", strip=True)
                     return self._read_epub(epub_path)
                 finally:
                     clean_dir = Path(tmpdir) if tmpdir else epub_path.parent
-                    if clean_dir.exists() and str(clean_dir).startswith(str(_MOBI_TMPDIR)):
+                    if clean_dir.is_dir() and _MOBI_TMPDIR.resolve() in clean_dir.resolve().parents:
                         shutil.rmtree(clean_dir, ignore_errors=True)
             return None
         except Exception as e:
