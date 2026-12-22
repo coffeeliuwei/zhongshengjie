@@ -25,6 +25,33 @@ def chapters(text):
     return [part.strip() for part in parts[2::2]]
 
 
+def original_chapter_notes(story):
+    """Check the one free-writing manuscript, without changing the three-chapter assignment."""
+    parts = re.split(r"(?m)^##[ \t]+第[ \t]*([0-9一二三四五六七八九十百零〇两]+)[ \t]*章[^\n]*$", story)
+    def number(label):
+        if label.isascii():
+            return int(label) if len(label) <= 6 else -1
+        if "十" in label and label.count("十") == 1:
+            a, b = label.split("十")
+            if len(a) <= 1 and len(b) <= 1:
+                return (number(a) if a else 1) * 10 + (number(b) if b else 0)
+        if len(label) == 1 and label in "一二三四五六七八九":
+            return "一二三四五六七八九".index(label) + 1
+        return -1
+
+    ids = [number(label) for label in parts[1::2]]
+    bodies = [re.sub(r"(?m)^#+.*$|[\W_]", "", part) for part in parts[2::2]]
+    notes = []
+    valid = len(set(body for body in bodies if body))
+    if valid < 30:
+        notes.append(f"05 自由创作至少 30 章，目前只有 {valid} 章非空且不重复的正文")
+    if ids and (ids[0] < 1 or ids != list(range(ids[0], ids[0] + len(ids)))):
+        notes.append("05 章号须连续递增，不跳章或重复，建议使用 ## 第1章 标题")
+    if len(ids) != valid:
+        notes.append("05 有空章或正文完全重复的章节，请核对")
+    return notes
+
+
 def review(contents):
     """正文和跨版本的可复核提示，不用机器代替教师判断。"""
     idea, draft, decision, final, original = [contents[name].decode("utf-8-sig").strip()
@@ -89,6 +116,7 @@ def review(contents):
     story, marker, log = original.partition("## 创作记录")
     if not re.search(r"(?m)^# [^\s#]", story):
         notes.append("05 请用 # 自己的书名 写出作品标题")
+    notes.extend(original_chapter_notes(story))
     if len(clean(story)) < 1500:
         notes.append("05 自由创作正文至少 1500 字，创作记录不计入")
     if clean(story) and (clean(story) in clean(final) or clean(story) in clean(body)):

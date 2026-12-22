@@ -123,6 +123,7 @@ if __name__ == "__main__":
     new.add_argument("scene")
     new.add_argument("--profile", type=Path)
     new.add_argument("--view")
+    new.add_argument("--state", type=Path)
     new.add_argument("--terms", nargs="+")
     new.add_argument("--no-search", action="store_true")
     sub.add_parser("verify").add_argument("tasks", type=Path)
@@ -134,4 +135,10 @@ if __name__ == "__main__":
                          args.number, args.writer, args.scene, terms=args.terms,
                          search=not args.no_search, view=args.view,
                          profile=json.loads(args.profile.read_text(encoding="utf-8-sig")) if args.profile else None)
+        if args.state:
+            from tools.story_state import project
+            if args.state.resolve().parent != args.notes.resolve().parent:
+                parser.error("状态记录要和本书的章节记录放在同一目录")
+            events = json.loads(args.state.read_text(encoding="utf-8-sig"))
+            result["已核状态"] = project(args.notes.parent, events, args.number, args.view)
     print(json.dumps(result, ensure_ascii=False, indent=2))

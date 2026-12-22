@@ -13,7 +13,7 @@ def sample():
              "# 定稿\n## 第一章\n" + "她收起了证件。" * 170 +
              "\n## 第二章\n" + "他发现了折痕。" * 170 +
              "\n## 第三章\n" + "她把证放回去了。" * 150,
-             "# 海边的灯塔\n" + "守塔人推开了门。" * 230 +
+             "# 海边的灯塔\n" + "".join(f"## 第{i}章 海风\n第{i}次值班。" + "守塔人推开了门。" * 9 + "\n" for i in range(1, 31)) +
              "\n## 创作记录\n我的构思：最后一班船\n项目使用：写手比较\n我的取舍：保留动作\n作品原句：守塔人推开了门。"]
     return {n: t.encode("utf8") for n, t in zip(z.FILES, parts)}
 
@@ -180,3 +180,14 @@ def test_verify_personal_reads_live_version(tmp_path):
     row.payload["text"] = "其他内容"
     with pytest.raises(ValueError, match="不一致"):
         verify_personal(db, name, tmp_path)
+
+
+def test_free_chapters():
+    def story(n):
+        return ''.join(f'## 第{i}章\n第{i}天的故事。\n' for i in range(1, n+1))
+    assert z.original_chapter_notes(story(29))
+    assert not z.original_chapter_notes(story(30).replace('第30章', '第三十章'))
+    assert not z.original_chapter_notes(story(31))
+    assert z.original_chapter_notes(story(30).replace('第12章', '第13章'))
+    assert z.original_chapter_notes(story(30).replace('第20天的故事。', ''))
+    assert z.original_chapter_notes(story(30).replace('第20天的故事。', '第21天的故事。'))
