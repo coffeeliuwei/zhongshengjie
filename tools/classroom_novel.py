@@ -178,8 +178,12 @@ def run(root, rewind=False, answers=None):
         print("前文命中", [(r["章"], r["原文"][:60]) for r in packet["命中"]])
         if stop == state["末章"]:
             temp = "\n".join(f"## 第{i}章\n{b}" for i,b in enumerate(bodies+group,state["起章"]))
-            if original_chapter_notes(temp) or len(re.sub(r"[\W_]", "", "".join(bodies+group))) < 1500:
-                raise ValueError("先检查重复章、空章和1500字总量")
+            issues = original_chapter_notes(temp)
+            if issues:
+                raise ValueError("；".join(issues))
+            count = len(re.sub(r"[\W_]", "", "".join(bodies+group)))
+            if count < 1500:
+                raise ValueError(f"目前正文 {count} 字，还差 {1500-count} 字。请补充情节后再确认末批")
         decision = read("决定", "读过这批后，请写你采纳或拒绝哪条建议、理由和下一步后果")
         records.append(dict(起=start, 止=stop, 写手=packet["写手"], 决定=decision,
                             回查词=packet["回查词"], 回查=packet["命中"][0]["章"] if packet["命中"] else 0,

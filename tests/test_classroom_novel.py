@@ -104,3 +104,16 @@ def test_long_course_entry_in_all_clients():
     protocol = (root / "skills/novel/course-long.md").read_text(encoding="utf8")
     for flag in ("--status", "--scene", "--reply", "--source", "--recheck"):
         assert flag in protocol
+
+
+def test_last_batch_reports_exact_shortfall(tmp_path):
+    folder = tmp_path / ".course" / "novel"
+    folder.mkdir(parents=True)
+    novel.save(folder / "进度.json", dict(书名="测试", 起章=1, 末章=30, 确认=[],
+                                     任务=dict(截止=30, 命中=[])))
+    for n in range(1, 31):
+        size = 47 + (n <= 21)
+        (folder / f"{n:02}.md").write_text(f"{n:02}" + "风" * (size-2), encoding="utf8")
+    with pytest.raises(ValueError, match="1431 字，还差 69 字"):
+        novel.run(tmp_path, answers=dict(确认到=30, 决定="测试"))
+    assert not novel.load(folder / "进度.json")["确认"]

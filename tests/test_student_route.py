@@ -35,3 +35,53 @@ def test_offline_preview_without_setup(tmp_path, monkeypatch):
     assert (tmp_path / ".classroom-books/preview/clean/sample.txt").stat().st_size
     assert source.read_bytes() == data
     assert not (tmp_path / ".course").exists()
+
+
+def test_dialogue_route_and_images():
+    for page in DOCS.glob("实训一_0*.md"):
+        body = page.read_text(encoding="utf8")
+        turns = [int(n) for n in re.findall(r"^### 对话 (\d+)", body, re.M)]
+        assert len(turns) >= 5 and turns == list(range(1, len(turns)+1)), page
+        for anchor in ("why", "do", "try"):
+            assert f'<a id="{anchor}"></a>' in body
+        for image in re.findall(r"!\[[^\]]*\]\((images/[^)]+)\)", body):
+            assert (DOCS / image).read_bytes().startswith(b"\x89PNG")
+
+
+def test_course_preview_blocks_stale_selection(tmp_path, monkeypatch, capsys):
+    import json
+    import pytest
+    from types import SimpleNamespace
+    q = pytest.importorskip("qdrant_client")
+    from tools import course_choices as tool
+
+    url = "http://127.0.0.1:19331"
+    folder = tmp_path / ".course"
+    (folder / "books").mkdir(parents=True)
+    (folder / "library").mkdir()
+    (folder / "library/instance.json").write_text(
+        json.dumps(dict(url=url, collection="book_lab_" + "a"*32)), encoding="utf8")
+    path = folder / "books/甲.txt"
+    path.write_text("第一次试读", encoding="utf8")
+    monkeypatch.setattr(tool, "ROOT", tmp_path)
+    monkeypatch.setattr(tool, "get_qdrant_url", lambda: url)
+    monkeypatch.setattr(q, "QdrantClient", lambda **kw: SimpleNamespace(
+        collection_exists=lambda name: True, close=lambda: None))
+    calls = []
+
+    def route(action, data, cmd):
+        calls.append(action)
+        return SimpleNamespace(message="甲", success=True, data={"candidates_count": 1})
+
+    monkeypatch.setattr(tool, "IntentRouter", lambda: SimpleNamespace(route=route))
+    monkeypatch.setattr(sys, "argv", ["choices", str(path), "--preview"])
+    tool.main()
+    token = re.search(r"预览标识 (\w+)", capsys.readouterr().out)[1]
+    monkeypatch.setattr(sys, "argv", ["choices", str(path), "--select", "1", "--token", token])
+    path.write_text("替换了文件", encoding="utf8")
+    with pytest.raises(SystemExit):
+        tool.main()
+    assert "confirm_technique" not in calls
+    path.write_text("第一次试读", encoding="utf8")
+    tool.main()
+    assert calls.count("confirm_technique") == 1
