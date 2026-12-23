@@ -1,15 +1,20 @@
 """Read-only current state from author-approved evidence in a single book."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
 FIELDS = ("世界", "时间", "人物", "知情", "地点", "关系", "持有", "伏笔", "原始记录", "一次事件")
 
 
-def project(root, events, before, view=None):
+def project(root, events, before, view=None, *, history=None):
     root = Path(root).resolve(strict=True)
     if type(before) is not int or before < 1 or (view is not None and not view.strip()):
         raise ValueError("目标章或视角有误")
+    if history is not None and (not isinstance(history, list) or not history
+                                or any(not isinstance(k, str) or not k.strip() for k in history)):
+        raise ValueError("历史查询须提供对象名列表")
+    timeline = []
     state = {}
     previous = 0
     sources = {}
@@ -31,8 +36,11 @@ def project(root, events, before, view=None):
         if root not in path.parents or path.suffix.lower() not in {".md", ".txt"}:
             raise ValueError("只读本书正文")
         if n not in sources:
-            sources[n] = path, path.read_text(encoding="utf-8-sig")
-        saved, text = sources[n]
+            raw = path.read_bytes()
+            sources[n] = path, raw.decode("utf-8-sig"), hashlib.sha256(raw).hexdigest()
+        saved, text, fingerprint = sources[n]
+        if "来源摘要" in e and e["来源摘要"] != fingerprint:
+            raise ValueError(f"第{n}章来源版本已变，请重新核对记忆")
         if path != saved or text.count(quote) != 1 or text.index(quote) < offsets.get(n, 0):
             raise ValueError(f"第{n}章原句缺失、重复、逆序或来源不一致")
         offsets[n] = text.index(quote)
@@ -50,6 +58,11 @@ def project(root, events, before, view=None):
                     or text.index(cause) >= offsets[n]):
                 raise ValueError(f"第{n}章改变{key}缺少在先诱因")
         state[slot] = e
+        if history and key in history and (view is None or view in viewers):
+            timeline.append(dict(章=n, 类别=field, 对象=key, 值=value, 原句=quote,
+                                 来源摘要=fingerprint))
+    if history:
+        return timeline
     return [dict(章=e["章"], 类别=f, 对象=k, 值=e["值"], 原句=e["原句"])
             for (f,k),e in state.items() if view is None or view in e.get("可见角色", [])]
 
@@ -79,14 +92,17 @@ if __name__ == "__main__":
     parser.add_argument("events", type=Path)
     parser.add_argument("before", type=int)
     parser.add_argument("--view")
+    parser.add_argument("--history", nargs="+")
     parser.add_argument("--draft", type=Path)
     parser.add_argument("--repeat", nargs="+")
     parser.add_argument("--plan-once", nargs="+")
     a = parser.parse_args()
+    if a.history and (a.plan_once or a.repeat or a.draft):
+        parser.error("历史回放和当前状态检查须分开运行")
     if a.plan_once and (a.view or a.draft or a.repeat):
         parser.error("--plan-once 仅供主笔写前核对，请和角色视角、复述检查分开使用")
     state = project(a.events.parent, json.loads(a.events.read_text(encoding="utf-8-sig")),
-                    a.before, a.view)
+                    a.before, a.view, history=a.history)
     if bool(a.draft) != bool(a.repeat):
         parser.error("--draft 和 --repeat 要一起用")
     result = check_plan(state, a.plan_once) if a.plan_once else state

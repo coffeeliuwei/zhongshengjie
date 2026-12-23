@@ -125,6 +125,7 @@ if __name__ == "__main__":
     new.add_argument("--view")
     new.add_argument("--arc", type=Path, help="主笔用的人物与伏笔计划")
     new.add_argument("--state", type=Path)
+    new.add_argument("--history", nargs="+")
     new.add_argument("--terms", nargs="+")
     new.add_argument("--no-search", action="store_true")
     sub.add_parser("verify").add_argument("tasks", type=Path)
@@ -145,10 +146,15 @@ if __name__ == "__main__":
             result["主笔专用"] = brief(
                 args.notes.parent, json.loads(args.notes.read_text(encoding="utf-8-sig")),
                 json.loads(args.arc.read_text(encoding="utf-8-sig")), args.number)
+        if args.history and not args.state:
+            parser.error("--history 需要 --state")
         if args.state:
             from tools.story_state import project
             if args.state.resolve().parent != args.notes.resolve().parent:
                 parser.error("状态记录要和本书的章节记录放在同一目录")
             events = json.loads(args.state.read_text(encoding="utf-8-sig"))
             result["已核状态"] = project(args.notes.parent, events, args.number, args.view)
+            if args.history:
+                result["变化经过"] = project(args.notes.parent, events, args.number,
+                                             args.view, history=args.history)
     print(json.dumps(result, ensure_ascii=False, indent=2))
