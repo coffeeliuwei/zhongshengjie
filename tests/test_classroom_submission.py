@@ -90,6 +90,16 @@ def test_personal_roundtrip(tmp_path, monkeypatch):
     z.pack(tmp_path, dest, tmp_path)
     assert "指导书原图" in str(z.check(dest, evidence=True))
     monkeypatch.setattr(z, "ROOT", tmp_path)
+    assert any("本机接力" in note for note in z.check(dest, evidence=True))
+    import hashlib
+    target = tmp_path / z.FILES[4]
+    trace = "\n## 本机接力\n练习库：123456abcdef｜版本：实测｜段号：5\n"
+    for first in range(1, 31, 5):
+        bodies = [f"第{i}次值班。" + "守塔人推开了门。" * 9 for i in range(first, first+5)]
+        stamp = hashlib.sha256("\n\n".join(bodies).encode()).hexdigest()[:16]
+        trace += f"第{first}至{first+4}章｜云溪｜回查{int(first > 1)}｜守塔人｜{stamp}｜留住值班记录\n"
+    target.write_text(target.read_text(encoding="utf8")+trace, encoding="utf8")
+    z.pack(tmp_path, dest, tmp_path)
     assert not z.check(dest, evidence=True)
     with ZipFile(dest) as archive:
         assert set(archive.namelist()) == set(z.FILES) | z.PICTURES

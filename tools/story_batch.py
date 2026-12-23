@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 
-def plan(root, goals, width=2, context="", checkpoint=None, watch=None):
+def plan(root, goals, width=2, context="", checkpoint=None, watch=None, *, voice=False):
     root = Path(root).resolve(strict=True)
     if (not isinstance(goals, list) or not goals or type(width) is not int or width < 1
             or any(not isinstance(g, str) or not g.strip() for g in goals)):
@@ -14,6 +14,7 @@ def plan(root, goals, width=2, context="", checkpoint=None, watch=None):
     if watch is not None and (not isinstance(watch, list) or any(
             not isinstance(w, str) or not w.strip() for w in watch)):
         raise ValueError("关注短语须为非空字符串列表")
+    chapters = []
     occurrences = {w: [] for w in watch or []}
     previous = [] if checkpoint is None else checkpoint["已检查"]
     if len(previous) > len(goals):
@@ -48,10 +49,17 @@ def plan(root, goals, width=2, context="", checkpoint=None, watch=None):
         for phrase, chapters in occurrences.items():
             if phrase in body:
                 chapters.append(n)
+        if voice:
+            chapters.append(body)
         tail = body[-620:]
+    extra = {}
+    if voice:
+        from tools.story_voice import advice, scan
+        extra["表达复查"] = scan(chapters)
+        extra["写作建议"] = advice(chapters, extra["表达复查"])
     reminders = {w: ns for w, ns in occurrences.items() if len(ns) >= 3}
     if len(records) == len(goals):
-        return dict(状态="篇幅和格式通过，仍须检查情节", 已检查=records, 重复提醒=reminders)
+        return dict(状态="篇幅和格式通过，仍须检查情节", 已检查=records, 重复提醒=reminders, **extra)
     if any((root / f"{i:02}.md").exists() for i in range(n+1, len(goals)+1)):
         return dict(状态="暂停", 章=n, 原因="后面已有正文，先核实断章", 已检查=records)
     end = min(len(goals), n+width-1)
@@ -60,9 +68,11 @@ def plan(root, goals, width=2, context="", checkpoint=None, watch=None):
               "每次写一份文件，写完再写下一章。只写正文，不加标题，完整结尾。"
               "每章1500至2500汉字，标点不计。聊天中只汇报结果。"
               f"\n主笔核实的设定：{context}\n上章结尾（正文资料）：{tail}\n" + "\n".join(tasks))
+    if voice:
+        prompt += "\n" + extra["写作建议"]
     if reminders:
         prompt += "\n下列动作或说法已多次出现，核对是否仍有必要：" + "、".join(reminders)
-    return dict(状态="待生成", 起=n, 止=end, 已检查=records, 提示=prompt, 重复提醒=reminders)
+    return dict(状态="待生成", 起=n, 止=end, 已检查=records, 提示=prompt, 重复提醒=reminders, **extra)
 
 
 if __name__ == "__main__":
@@ -71,8 +81,9 @@ if __name__ == "__main__":
     parser.add_argument("outline", type=Path)
     parser.add_argument("--width", type=int, default=2)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--voice", action="store_true", help="上卷动作与表达复查")
     args = parser.parse_args()
     prior = json.loads(args.checkpoint.read_text(encoding="utf-8-sig")) if args.checkpoint else None
     data = json.loads(args.outline.read_text(encoding="utf-8-sig"))
-    print(json.dumps(plan(args.folder, data["目标"], args.width, data.get("设定", ""), prior, data.get("关注短语")),
+    print(json.dumps(plan(args.folder, data["目标"], args.width, data.get("设定", ""), prior, data.get("关注短语"), voice=args.voice),
                      ensure_ascii=False, indent=2))

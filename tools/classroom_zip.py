@@ -1,5 +1,6 @@
 """本地打包或检查一阶段作业。打包时可附加本机实验摘要。"""
 import argparse
+import hashlib
 import struct
 import zlib
 import json
@@ -229,6 +230,35 @@ def picture_notes(contents):
     return notes
 
 
+def relay_notes(original, book):
+    story, _, log = original.replace("\r\n", "\n").partition("## 创作记录")
+    header = f"练习库：{book['练习库']}｜版本：{book['版本']}｜段号：{book['段号']}"
+    trace = log.partition("## 本机接力")[2]
+    if not trace:
+        return ["05 缺本机接力，请本人运行 python -m tools.classroom_novel 并从工作流导出"]
+    if header not in trace.splitlines():
+        return ["05 的练习库、版本或命中段与02不一致，核对开书时的自选书"]
+    pieces = re.split(r"(?m)^## 第([0-9]{1,6})章[^\n]*$", story)
+    chapters = [(int(n), body.strip()) for n, body in zip(pieces[1::2], pieces[2::2])]
+    checks = re.findall(r"(?m)^第([0-9]{1,6})至([0-9]{1,6})章｜(苍澜|剑尘|墨言|玄一|云溪)｜回查([0-9]{1,6})｜([^｜\n]{1,24})｜([0-9a-f]{16})｜([^\n]+)$", trace)
+    if len(chapters) < 30 or len(checks) != (len(chapters)+4)//5:
+        return ["05 分批确认记录不完整，请用工作流复查后重新导出"]
+    hit = False
+    for i, (first, last, writer, old, word, stamp, choice) in enumerate(checks):
+        group = chapters[5*i:5*i+5]
+        text = "\n\n".join(body for n, body in group)
+        if ((int(first), int(last)) != (group[0][0], group[-1][0]) or not choice.strip()
+                or hashlib.sha256(text.encode()).hexdigest()[:16] != stamp):
+            return [f"05 第{group[0][0]}章起的正文与本人确认不一致，请在工作目录修改后用 --recheck 重查"]
+        if int(old):
+            if not chapters[0][0] <= int(old) < int(first)-2:
+                return ["05 回查章号越界，请核对本书前文"]
+            if word not in dict(chapters).get(int(old), ""):
+                return ["05 回查词与被引用的旧章不一致，检查前文是否改动"]
+            hit = True
+    return [] if hit else ["05 尚未回查旧章，请重新选择贯穿故事的物品或人物"]
+
+
 def evidence_notes(contents):
     idea, draft, decision, final, original = (contents[n].decode("utf-8-sig") for n in FILES)
     records = []
@@ -267,6 +297,7 @@ def evidence_notes(contents):
         notes.append("03 的定稿对应句需要逐字出现在 04")
     if not re.search(r"(?m)^借鉴判断[：:][ \t]*\S", decision):
         notes.append("03 请说明为什么采用或放弃自选书的命中内容")
+    notes.extend(relay_notes(original, book))
     return notes
 
 
