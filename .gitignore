@@ -322,3 +322,5 @@ docs/m7_artifacts/skill_backup_*/
 !/.codebuddy/skills/zhongshengjie-*/
 /.codebuddy/skills/zhongshengjie-*/*
 !/.codebuddy/skills/zhongshengjie-*/SKILL.md
+
+!/skills/novel/novel-workflow/阶段参考.md

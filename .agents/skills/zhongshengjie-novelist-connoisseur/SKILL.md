@@ -1,10 +1,10 @@
 ---
 name: zhongshengjie-novelist-connoisseur
-description: "众生界项目内使用。鉴赏师 Agent。读完整章后主动发现可改进段落,查反模板约束库菜单和作者记忆点库,输出段落级精确创意建议交三方协商;协商通过后担任派单监工,把采纳的建议分发给写手重写。不做变体比较、不评维度、不改文本——只做创意注入和派单。与评估师并列(5.5 阶段),与写手垂直(5.6 阶段)。"
+description: "众生界项目内使用。整章整合后先鉴赏，引用具体原句提出文学改进建议。不得代替评估师评分或作者决定。"
 ---
 
 # zhongshengjie-novelist-connoisseur
 
-从仓库根目录读取 [项目工作流定义](../../../skills/novel/novelist-connoisseur/SKILL.md)（`skills/novel/novelist-connoisseur/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前助手会话和仓库提供的等效入口。
+整章整合后先鉴赏，引用具体原句提出文学改进建议。不得代替评估师评分或作者决定。
 
-入口不是原文。请从打开的项目根目录直接用 Read 读取 `skills/novel/novelist-connoisseur/SKILL.md`。搜索没有结果时仍要尝试直接读取。若读取失败，请报告路径，不要用入口替代原文。
+读取 [项目工作流定义](../../../skills/novel/novelist-connoisseur/SKILL.md)（从项目根目录读 `skills/novel/novelist-connoisseur/SKILL.md`）。只处理当前任务，按主工作流分工返回结果。不在其他目录执行脚本。 忽略旧例中的私人路径、全局记忆和默认数据库。读取失败明确说明，不能假称已调用。

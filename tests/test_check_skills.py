@@ -14,8 +14,9 @@ def project(tmp_path):
             dst = root / src.relative_to(ROOT)
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
-    route = "skills/novel/short-story.md"
-    shutil.copyfile(ROOT / route, root / route)
+    for route in ("skills/novel/short-story.md", "skills/novel/course-long.md",
+                  "skills/novel/novel-workflow/阶段参考.md"):
+        shutil.copyfile(ROOT / route, root / route)
     return root
 
 

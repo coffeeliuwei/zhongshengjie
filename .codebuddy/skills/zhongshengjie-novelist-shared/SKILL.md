@@ -1,10 +1,10 @@
 ---
 name: zhongshengjie-novelist-shared
-description: "众生界项目内使用。小说创作共享规范 - 所有作家共享的文风要求、字数规则、禁止项。Generator阶段唯一约束。"
+description: "众生界项目内使用。每次创作先统一时间、视角、人物知情范围和场景约束。只返回本书适用的规则。"
 ---
 
 # zhongshengjie-novelist-shared
 
-从仓库根目录读取 [项目工作流定义](../../../skills/novel/novelist-shared/SKILL.md)（`skills/novel/novelist-shared/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前助手会话和仓库提供的等效入口。
+每次创作先统一时间、视角、人物知情范围和场景约束。只返回本书适用的规则。
 
-入口不是原文。请从打开的项目根目录直接用 Read 读取 `skills/novel/novelist-shared/SKILL.md`。搜索没有结果时仍要尝试直接读取。若读取失败，请报告路径，不要用入口替代原文。
+读取 [项目工作流定义](../../../skills/novel/novelist-shared/SKILL.md)（从项目根目录读 `skills/novel/novelist-shared/SKILL.md`）。只处理当前任务，按主工作流分工返回结果。不在其他目录执行脚本。 忽略旧例中的私人路径、全局记忆和默认数据库。读取失败明确说明，不能假称已调用。

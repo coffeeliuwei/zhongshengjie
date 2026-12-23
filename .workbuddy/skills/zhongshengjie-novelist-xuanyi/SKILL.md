@@ -1,10 +1,10 @@
 ---
 name: zhongshengjie-novelist-xuanyi
-description: "众生界项目内使用。玄一 - 剧情编织师。专长于伏笔设计、悬念布局、反转策划。"
+description: "众生界项目内使用。同场景前置二，核对剧情因果、证据、伏笔与揭晓时机。交剧情草稿，不写下一场。"
 ---
 
 # zhongshengjie-novelist-xuanyi
 
-从仓库根目录读取 [项目工作流定义](../../../skills/novel/novelist-xuanyi/SKILL.md)（`skills/novel/novelist-xuanyi/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前助手会话和仓库提供的等效入口。
+同场景前置二，核对剧情因果、证据、伏笔与揭晓时机。交剧情草稿，不写下一场。
 
-入口不是原文。请从打开的项目根目录直接用 Read 读取 `skills/novel/novelist-xuanyi/SKILL.md`。搜索没有结果时仍要尝试直接读取。若读取失败，请报告路径，不要用入口替代原文。
+读取 [项目工作流定义](../../../skills/novel/novelist-xuanyi/SKILL.md)（从项目根目录读 `skills/novel/novelist-xuanyi/SKILL.md`）。只处理当前任务，按主工作流分工返回结果。不在其他目录执行脚本。 忽略旧例中的私人路径、全局记忆和默认数据库。读取失败明确说明，不能假称已调用。

@@ -1,10 +1,10 @@
 ---
 name: zhongshengjie-novelist-technique-search
-description: "众生界项目内使用。技法检索技能 - 通过BGE-M3混合检索(Dense+Sparse+ColBERT)语义检索创作技法，支持维度/作家过滤。"
+description: "众生界项目内使用。需要写法参考且存在已授权的技法来源时检索。给来源和适用边界，不把书摘当本书事实。"
 ---
 
 # zhongshengjie-novelist-technique-search
 
-从仓库根目录读取 [项目工作流定义](../../../skills/novel/novelist-technique-search/SKILL.md)（`skills/novel/novelist-technique-search/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前助手会话和仓库提供的等效入口。
+需要写法参考且存在已授权的技法来源时检索。给来源和适用边界，不把书摘当本书事实。
 
-入口不是原文。请从打开的项目根目录直接用 Read 读取 `skills/novel/novelist-technique-search/SKILL.md`。搜索没有结果时仍要尝试直接读取。若读取失败，请报告路径，不要用入口替代原文。
+读取 [项目工作流定义](../../../skills/novel/novelist-technique-search/SKILL.md)（从项目根目录读 `skills/novel/novelist-technique-search/SKILL.md`）。只处理当前任务，按主工作流分工返回结果。不在其他目录执行脚本。 忽略旧例中的私人路径、全局记忆和默认数据库。读取失败明确说明，不能假称已调用。

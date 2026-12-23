@@ -1,5 +1,6 @@
-"""Interactive classroom entry: one local novel, five chapters per author review."""
+"""课堂作品的进度与导出。旧版接力仅用于已有进度。"""
 import argparse
+import hashlib
 import json
 import re
 import uuid
@@ -8,7 +9,7 @@ from pathlib import Path
 from tools.chapter_recall import WRITERS
 from tools.chapter_relay import prepare, digest
 from tools.story_voice import advice
-from tools.classroom_zip import original_chapter_notes
+from tools.classroom_zip import original_chapter_notes, relay_notes, chapter_log_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -99,6 +100,9 @@ def emit(state, bodies, usage, choice, quote):
              "我的取舍：" + choice, "作品原句：" + quote, "## 本机接力",
              f"练习库：{book['练习库']}｜版本：{book['版本']}｜段号：{book['段号']}",
              "技法取舍：" + state["技法"]]
+    if "章节" in state:
+        lines.append("逐章记录 v2\n" + json.dumps(state["确认"], ensure_ascii=False, indent=2))
+        return "\n\n".join(lines)+"\n"
     for row in state["确认"]:
         lines.append(f"第{row['起']}至{row['止']}章｜{row['写手']}｜回查{row['回查']}｜"
                      f"{row['回查词']}｜{row['摘要']}｜{row['决定']}")
@@ -227,6 +231,69 @@ def run(root, rewind=False, answers=None):
     print("已生成 .course/novel/接力.json。请读任务，等作者选案再逐章写作。")
 
 
+def local(root, name):
+    path = root / ".course" / name
+    if path.resolve() != path.absolute():
+        raise ValueError("练习文件不能通过链接访问")
+    return path
+
+
+def record_path(root):
+    canonical = local(root, "novel/记录.json")
+    alternate = local(root, "novel/本书记录.json")
+    if canonical.exists() and alternate.exists():
+        raise ValueError("出现两份章节记录，先核对并保留一份，不要自动覆盖")
+    return alternate if alternate.exists() else canonical
+
+
+def read_chapters(root, data):
+    bodies, rows = [], []
+    for row in data["章节"]:
+        n = row["章"]
+        if type(n) is not int or not 1 <= n <= 999999:
+            raise ValueError("无效章号")
+        body = local(root, f"novel/{n:02}.md").read_text("utf-8-sig").strip()
+        if not body or re.search(r"(?m)^#", body):
+            raise ValueError(f"第{n}章应只含正文")
+        bodies.append(body)
+        rows.append(dict(章=n, 决定=row["决定"], 回查=row["回查"],
+                         摘要=hashlib.sha256(body.encode()).hexdigest()[:16]))
+    errors = chapter_log_notes([(r["章"], text) for r, text in zip(rows, bodies)],
+                               rows, final=False)
+    if errors:
+        raise ValueError("；".join(errors))
+    return bodies, rows
+
+
+def export(root):
+    data = load(record_path(root))
+    cfg = load(local(root, "library/instance.json"))
+    personal = load(local(root, "library/personal.json"))
+    book = personal["自选书"]
+    name = cfg["collection"]
+    if (not re.fullmatch(r"book_lab_[0-9a-f]{32}", name)
+            or name[-12:] != book["练习库"] or name[-12:] != personal["环境"]["练习库"]):
+        raise ValueError("自选书与练习库不一致")
+    for key in ("书名", "构思", "项目使用", "取舍", "原句", "技法"):
+        if not isinstance(data[key], str) or len(data[key].splitlines()) != 1 or not data[key].strip():
+            raise ValueError(f"请用一行填写{key}")
+    bodies, rows = read_chapters(root, data)
+    if len(rows) < 30:
+        raise ValueError("确认不足30章")
+    data.update(起章=rows[0]["章"], 确认=rows, 书源=book)
+    output = emit(data, bodies, data["项目使用"], data["取舍"], data["原句"])
+    errors = relay_notes(output, book)
+    if errors:
+        raise ValueError("；".join(errors))
+    target = local(root, "novel/05-自由创作.md")
+    if target.exists():
+        target = local(root, f"novel/导出-{uuid.uuid4().hex}/05-自由创作.md")
+        target.parent.mkdir()
+    with target.open("x", encoding="utf8") as f:
+        f.write(output)
+    return target
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--recheck", action="store_true")
@@ -236,15 +303,29 @@ if __name__ == "__main__":
     mode.add_argument("--source", action="store_true")
     mode.add_argument("--status", action="store_true")
     mode.add_argument("--reply", action="store_true")
+    mode.add_argument("--export", action="store_true")
     args = parser.parse_args()
     try:
         base = ROOT / ".course"
         progress = base / "novel" / "进度.json"
-        if args.scene is not None:
+        record = record_path(ROOT)
+        local(ROOT, "novel/进度.json")
+        if args.export:
+            print(export(ROOT))
+        elif not progress.exists() or record.exists():
+            if args.reply or args.scene is not None or args.recheck or args.source:
+                raise ValueError("接力参数仅用于已存在的旧版进度")
+            if record.exists():
+                data = load(record)
+                _, rows = read_chapters(ROOT, data)
+                print(data["书名"], "已确认", [r["章"] for r in rows])
+            else:
+                print("尚无定稿记录，请在项目对话中提出创作需求")
+        elif args.scene is not None:
             print(json.dumps(scene(progress.parent, args.scene, args.term), ensure_ascii=False))
         elif args.source:
             print(json.dumps(verified_book(base / "library"), ensure_ascii=False))
-        elif args.status:
+        elif args.status or not (args.reply or args.recheck):
             if progress.exists():
                 data = load(progress)
                 print(data["书名"], "已确认", [r["止"] for r in data["确认"]])
@@ -257,5 +338,5 @@ if __name__ == "__main__":
             if args.reply and not isinstance(reply, dict):
                 raise ValueError("回复需要 JSON 对象")
             run(ROOT, args.recheck, reply)
-    except (OSError, ValueError, KeyError, EOFError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, EOFError) as exc:
         parser.exit(1, f"未完成：{exc}。检查第5课个人库、进度和正文文件，再运行同一命令。\n")

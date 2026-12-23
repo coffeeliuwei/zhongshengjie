@@ -230,16 +230,44 @@ def picture_notes(contents):
     return notes
 
 
+def chapter_log_notes(chapters, rows, *, final=True):
+    if not isinstance(rows, list) or len(rows) != len(chapters) or (final and len(rows) < 30):
+        return ["05 逐章记录与正文数量不符或不足30章"]
+    prior = {}
+    hit = False
+    for (number, body), row in zip(chapters, rows):
+        if (not isinstance(row, dict) or type(row.get("章")) is not int
+                or row["章"] != number or number != chapters[0][0]+len(prior)
+                or not isinstance(row.get("决定"), str) or not row["决定"].strip()
+                or not isinstance(row.get("回查"), list)
+                or row.get("摘要") != hashlib.sha256(body.encode()).hexdigest()[:16]):
+            return [f"05 第{number}章正文、章号或作者决定与记录不符"]
+        for ref in row["回查"]:
+            if (not isinstance(ref, dict) or type(ref.get("章")) is not int
+                    or not isinstance(ref.get("原句"), str) or not ref["原句"].strip()
+                    or ref["原句"] not in prior.get(ref["章"], "")):
+                return [f"05 第{number}章回查不是前文原句"]
+            hit = True
+        prior[number] = body
+    return [] if hit or not final else ["05 缺少前文回查原句"]
+
+
 def relay_notes(original, book):
     story, _, log = original.replace("\r\n", "\n").partition("## 创作记录")
     header = f"练习库：{book['练习库']}｜版本：{book['版本']}｜段号：{book['段号']}"
     trace = log.partition("## 本机接力")[2]
     if not trace:
-        return ["05 缺本机接力，请本人运行 python -m tools.classroom_novel 并从工作流导出"]
+        return ["05 缺本机接力，请让助手从本书记录导出"]
     if header not in trace.splitlines():
         return ["05 的练习库、版本或命中段与02不一致，核对开书时的自选书"]
     pieces = re.split(r"(?m)^## 第([0-9]{1,6})章[^\n]*$", story)
     chapters = [(int(n), body.strip()) for n, body in zip(pieces[1::2], pieces[2::2])]
+    if "逐章记录 v2" in trace.splitlines():
+        try:
+            rows = json.loads(trace.split("\n逐章记录 v2\n", 1)[1])
+        except (IndexError, ValueError, RecursionError):
+            return ["05 逐章记录无法读取"]
+        return chapter_log_notes(chapters, rows)
     checks = re.findall(r"(?m)^第([0-9]{1,6})至([0-9]{1,6})章｜(苍澜|剑尘|墨言|玄一|云溪)｜回查([0-9]{1,6})｜([^｜\n]{1,24})｜([0-9a-f]{16})｜([^\n]+)$", trace)
     if len(chapters) < 30 or len(checks) != (len(chapters)+4)//5:
         return ["05 分批确认记录不完整，请用工作流复查后重新导出"]

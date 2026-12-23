@@ -1,12 +1,10 @@
 ---
 name: zhongshengjie-novel-workflow
-description: "众生界项目内使用。独立短篇创作、短篇审稿、05 自由创作与长篇章节工作流 - 单入口自动执行全流程，硬性约束秒级检测，循环到通过阈值。基于Anthropic Harness设计，逐场景创作。"
+description: "众生界项目内使用。小说创作、写第一章、续写多章、长篇、实训一自由创作的自动入口。先澄清，按场景调度写手，再审稿、确认。指定章数（含两三章）、分章或续写一律按章节推进，禁止转短篇整稿。"
 ---
 
 # zhongshengjie-novel-workflow
 
-从仓库根目录读取 [项目工作流定义](../../../skills/novel/novel-workflow/SKILL.md)（`skills/novel/novel-workflow/SKILL.md`），按当前任务相关的步骤、约束和阶段执行。其他写手及流程定义从同一目录加载。涉及工具命令时，使用当前助手会话和仓库提供的等效入口。
+小说创作、写第一章、续写多章、长篇、实训一自由创作的自动入口。先澄清，按场景调度写手，再审稿、确认。指定章数（含两三章）、分章或续写一律按章节推进，禁止转短篇整稿。
 
-实训一 05 自由创作、30 章作业开书或续写，先读 skills/novel/novel-workflow/SKILL.md 开头的课堂分流，再完整读 skills/novel/course-long.md。按本轮实际阶段调用本机工具和相应角色技能，等待作者选择。不要展开无关的全库流程。
-
-仅独立短篇先用 Read 读取原文前 12 行，再直接读 skills/novel/short-story.md，不必载入长篇阶段全文。入口不是原文。请从打开的项目根目录直接用 Read 读取 `skills/novel/novel-workflow/SKILL.md`。搜索没有结果时仍要尝试直接读取。若读取失败，请报告路径，不要用入口替代原文。
+读取 [项目工作流定义](../../../skills/novel/novel-workflow/SKILL.md)（从项目根目录读 `skills/novel/novel-workflow/SKILL.md`）。先读主技能，按当前阶段调用项目技能，禁止让作者手工分派。仅练习记录和导出时读 skills/novel/course-long.md。独立短篇按 skills/novel/short-story.md。 忽略旧例中的私人路径、全局记忆和默认数据库。读取失败明确说明，不能假称已调用。

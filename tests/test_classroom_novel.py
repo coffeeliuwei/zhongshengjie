@@ -117,3 +117,50 @@ def test_last_batch_reports_exact_shortfall(tmp_path):
     with pytest.raises(ValueError, match="1431 字，还差 69 字"):
         novel.run(tmp_path, answers=dict(确认到=30, 决定="测试"))
     assert not novel.load(folder / "进度.json")["确认"]
+
+def test_export_without_live_database(tmp_path):
+    folder = tmp_path / ".course" / "novel"
+    folder.mkdir(parents=True)
+    library = folder.parent / "library"
+    library.mkdir()
+    novel.save(library / "instance.json", dict(collection="book_lab_" + "a"*32))
+    novel.save(library / "personal.json", dict(环境=dict(练习库="a"*12), 自选书=BOOK))
+    rows = []
+    for n in range(1, 31):
+        body = f"她走过第{n}扇门，" + "雨落在手背上。" * 10
+        (folder / f"{n:02}.md").write_text(body, encoding="utf8")
+        rows.append(dict(章=n, 决定="保留雨声", 回查=[]))
+    rows[-1]["回查"] = [dict(章=1, 原句="她走过第1扇门")]
+    data = dict(书名="门", 构思="回家", 章节=rows, 项目使用="核对", 取舍="删对白",
+                原句="雨落在手背上。", 技法="物件")
+    novel.save(folder / "记录.json", data)
+    path = novel.export(tmp_path)
+    text = path.read_text("utf8")
+    assert not relay_notes(text, BOOK)
+    assert relay_notes(text.replace("第4扇门", "第四扇门"), BOOK)
+    (folder / "记录.json").rename(folder / "本书记录.json")
+    assert novel.export(tmp_path) != path
+    novel.save(folder / "记录.json", data)
+    with pytest.raises(ValueError, match="两份"):
+        novel.export(tmp_path)
+    (folder / "记录.json").unlink()
+    (folder / "本书记录.json").rename(folder / "记录.json")
+    rows[-1]["回查"][0]["章"] = 30
+    novel.save(folder / "记录.json", data)
+    with pytest.raises(ValueError, match="回查"):
+        novel.export(tmp_path)
+    with pytest.raises(ValueError):
+        novel.local(tmp_path, "../elsewhere")
+
+
+def test_partial_book_readback(tmp_path):
+    folder = tmp_path / ".course" / "novel"
+    folder.mkdir(parents=True)
+    (folder / "01.md").write_text("湿片还在绳上。", encoding="utf8")
+    (folder / "02.md").write_text("他拿来一只相机。", encoding="utf8")
+    data = dict(章节=[dict(章=1, 决定="保留", 回查=[]),
+                    dict(章=2, 决定="换新卷", 回查=[dict(章=1, 原句="湿片还在绳上。")])])
+    assert len(novel.read_chapters(tmp_path, data)[1]) == 2
+    (folder / "01.md").write_text("底片丢了。", encoding="utf8")
+    with pytest.raises(ValueError, match="回查"):
+        novel.read_chapters(tmp_path, data)
