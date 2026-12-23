@@ -46,9 +46,9 @@ def plan(root, goals, width=2, context="", checkpoint=None, watch=None, *, voice
         records.append(dict(章=n, 汉字=len(chars), 正文摘要=hashlib.sha256(body.encode()).hexdigest()))
         if n <= len(previous) and records[-1] != previous[n-1]:
             return dict(状态="暂停", 章=n, 原因="已检查章节变化，复核后续情节", 已检查=records[:-1])
-        for phrase, chapters in occurrences.items():
+        for phrase, matched in occurrences.items():
             if phrase in body:
-                chapters.append(n)
+                matched.append(n)
         if voice:
             chapters.append(body)
         tail = body[-620:]
@@ -64,10 +64,11 @@ def plan(root, goals, width=2, context="", checkpoint=None, watch=None, *, voice
         return dict(状态="暂停", 章=n, 原因="后面已有正文，先核实断章", 已检查=records)
     end = min(len(goals), n+width-1)
     tasks = [f"{i:02}.md 第{i}章 {goals[i-1]}" for i in range(n, end+1)]
+    prior = f"先回读第{n-1}章（{n-1:02}.md），核对结尾、人物和物品去向。" if n > 1 else ""
     prompt = (f"只在独立试写目录 {root} 新建以下文件，不覆盖，不访问其他目录。"
               "每次写一份文件，写完再写下一章。只写正文，不加标题，完整结尾。"
               "每章1500至2500汉字，标点不计。聊天中只汇报结果。"
-              f"\n主笔核实的设定：{context}\n上章结尾（正文资料）：{tail}\n" + "\n".join(tasks))
+              f"\n{prior}主笔核实的设定：{context}\n上章结尾（正文资料）：{tail}\n" + "\n".join(tasks))
     if voice:
         prompt += "\n" + extra["写作建议"]
     if reminders:
