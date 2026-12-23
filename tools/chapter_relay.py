@@ -123,6 +123,7 @@ if __name__ == "__main__":
     new.add_argument("scene")
     new.add_argument("--profile", type=Path)
     new.add_argument("--view")
+    new.add_argument("--arc", type=Path, help="主笔用的人物与伏笔计划")
     new.add_argument("--state", type=Path)
     new.add_argument("--terms", nargs="+")
     new.add_argument("--no-search", action="store_true")
@@ -135,6 +136,15 @@ if __name__ == "__main__":
                          args.number, args.writer, args.scene, terms=args.terms,
                          search=not args.no_search, view=args.view,
                          profile=json.loads(args.profile.read_text(encoding="utf-8-sig")) if args.profile else None)
+        if args.arc:
+            from tools.story_arc import brief
+            if args.view or args.no_search:
+                parser.error("主笔回查前文时不能指定限知角色或关闭检索")
+            if args.arc.resolve().parent != args.notes.resolve().parent:
+                parser.error("人物计划须和章节记录放在同一目录")
+            result["主笔专用"] = brief(
+                args.notes.parent, json.loads(args.notes.read_text(encoding="utf-8-sig")),
+                json.loads(args.arc.read_text(encoding="utf-8-sig")), args.number)
         if args.state:
             from tools.story_state import project
             if args.state.resolve().parent != args.notes.resolve().parent:
