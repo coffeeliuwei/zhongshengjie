@@ -264,7 +264,12 @@ def relay_notes(original, book):
     chapters = [(int(n), body.strip()) for n, body in zip(pieces[1::2], pieces[2::2])]
     if "逐章记录 v2" in trace.splitlines():
         try:
-            rows = json.loads(trace.split("\n逐章记录 v2\n", 1)[1])
+            # The packer appends a Markdown image after the JSON array.
+            payload = trace.split("\n逐章记录 v2\n", 1)[1].lstrip()
+            rows, end = json.JSONDecoder().raw_decode(payload)
+            tail = payload[end:].strip()
+            if tail and not re.fullmatch(r"!\[[^\]\n]*\]\(images/agent\.png\)", tail):
+                return ["05 逐章记录后有无法识别的内容"]
         except (IndexError, ValueError, RecursionError):
             return ["05 逐章记录无法读取"]
         return chapter_log_notes(chapters, rows)

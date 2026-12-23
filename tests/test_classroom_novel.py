@@ -137,6 +137,9 @@ def test_export_without_live_database(tmp_path):
     path = novel.export(tmp_path)
     text = path.read_text("utf8")
     assert not relay_notes(text, BOOK)
+    packed = text + "\n\n![自由创作中的助手建议](images/agent.png)\n"
+    assert not relay_notes(packed.replace("\n", "\r\n"), BOOK)
+    assert relay_notes(packed + "篡改", BOOK)
     assert relay_notes(text.replace("第4扇门", "第四扇门"), BOOK)
     (folder / "记录.json").rename(folder / "本书记录.json")
     assert novel.export(tmp_path) != path
