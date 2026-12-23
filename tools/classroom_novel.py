@@ -40,13 +40,6 @@ def save(path, data):
     tmp.replace(path)
 
 
-def ask(label):
-    value = input(label + " > ").strip()
-    if not value or len(value) > 250 or "##" in value:
-        raise ValueError("请用一行自己的话回答，最多250字，不填章标题")
-    return value
-
-
 def chapter(folder, n):
     path = folder / f"{n:02}.md"
     if path.resolve().parent != folder.resolve() or path.is_symlink():
@@ -73,6 +66,23 @@ def handoff(folder, state, bodies, goal, writer, term):
     return packet
 
 
+def scene(folder, n, term=None):
+    """Read the pending chapter only, even when later drafts exist."""
+    state = load(folder / "进度.json")
+    task = state.get("任务")
+    if not task or not task["章"] <= n <= task["截止"]:
+        raise ValueError("请先核对进度，只能准备当前批次内的章节")
+    bodies = [chapter(folder, i) for i in range(state["起章"], n)]
+    for r in state["确认"]:
+        chunk = bodies[r["起"]-state["起章"]:r["止"]-state["起章"]+1]
+        if digest("\n\n".join(chunk))[:16] != r["摘要"]:
+            raise ValueError(f"第{r['起']}章起的正文有变化，需征得作者同意后重查")
+    packet = handoff(folder, state, bodies, task["场景"], task["写手"], term or task["回查词"])
+    packet["截止"] = task["截止"]
+    packet["操作"] = "只准备本章，读主笔技能和线索表，查证旧事，等作者确认。"
+    return packet
+
+
 def emit(state, bodies, usage, choice, quote):
     if quote not in "\n".join(bodies):
         raise ValueError("作品原句须从正文中逐字复制")
@@ -95,7 +105,16 @@ def emit(state, bodies, usage, choice, quote):
     return "\n\n".join(lines)+"\n"
 
 
-def run(root, rewind=False):
+def run(root, rewind=False, answers=None):
+    def read(key, prompt, default=""):
+        if answers is None:
+            return input(prompt).strip() or default
+        value = str(answers.get(key, default)).strip()
+        if not value or len(value) > 250 or "##" in value or len(value.splitlines()) != 1:
+            raise ValueError(f"请在对话中确认「{key}」后再继续")
+        return value
+
+
     folder = root / ".course" / "novel"
     for path in (folder.parent, folder):
         if path.resolve().parent != path.parent or path.is_symlink():
@@ -106,22 +125,34 @@ def run(root, rewind=False):
             raise ValueError("已有文件却没有进度，先核实所在副本，不覆盖")
         book = verified_book(folder.parent / "library")
         print("本机检索回读", book["问题"], "第", book["段号"], "段", book["命中"])
-        first = int(input("从第几章开始？新书直接回车 > ").strip() or "1")
-        count = int(input("本次连续写多少章？回车选30 > ").strip() or "30")
+        first = int(read("起章", "从第几章开始？新书直接回车 > ", "1"))
+        count = int(read("章数", "本次连续写多少章？回车选30 > ", "30"))
         if first < 1 or count < 30:
             raise ValueError("章号从1起，至少连续30章")
-        state = dict(书名=ask("书名"), 起章=first, 末章=first+count-1, 确认=[],
-                     构思=ask("谁遇到了什么难题，结局想往哪走"),
-                     技法=ask("从自选书命中学到什么，采用或放弃的理由"),
+        if answers is not None and "决定" in answers:
+            raise ValueError("新书不能预先确认")
+        state = dict(书名=read("书名", "书名"), 起章=first, 末章=first+count-1, 确认=[],
+                     构思=read("构思", "谁遇到了什么难题，结局想往哪走"),
+                     技法=read("技法", "从自选书命中学到什么，采用或放弃的理由"),
                      书源={k:book[k] for k in ("练习库", "版本", "段号")})
         folder.mkdir(parents=True, exist_ok=True)
         save(file, state)
     state = load(file)
     records = state["确认"]
+    if answers is not None and "决定" in answers:
+        if rewind or state.get("任务", {}).get("截止") != int(read("确认到", "")):
+            raise ValueError("确认章号与当前任务不符")
     if rewind:
-        n = int(ask("从哪一章所在批次重查？只撤销该批及以后确认，保留正文"))
+        n = int(read("重查章", "从哪一章所在批次重查？只撤销该批及以后确认，保留正文"))
         if n < state["起章"] or n > state["末章"]:
             raise ValueError("超出本书范围")
+        if answers is not None:
+            batch_start = state["起章"] + ((n - state["起章"]) // 5) * 5
+            if int(read("从章", "")) != batch_start or not any(r["止"] >= n for r in records):
+                raise ValueError("重查须指定已确认的章节及对应批次起章")
+            read("目标", "")
+            if read("写手", "") not in WRITERS or not re.fullmatch(r"[^｜]{1,24}", read("回查词", "")):
+                raise ValueError("请检查写手和回查词")
         state["确认"] = records = [r for r in records if r["止"] < n]
         state.pop("任务", None)
         save(file, state)
@@ -149,7 +180,7 @@ def run(root, rewind=False):
             temp = "\n".join(f"## 第{i}章\n{b}" for i,b in enumerate(bodies+group,state["起章"]))
             if original_chapter_notes(temp) or len(re.sub(r"[\W_]", "", "".join(bodies+group))) < 1500:
                 raise ValueError("先检查重复章、空章和1500字总量")
-        decision = ask("读过这批后，请写你采纳或拒绝哪条建议、理由和下一步后果")
+        decision = read("决定", "读过这批后，请写你采纳或拒绝哪条建议、理由和下一步后果")
         records.append(dict(起=start, 止=stop, 写手=packet["写手"], 决定=decision,
                             回查词=packet["回查词"], 回查=packet["命中"][0]["章"] if packet["命中"] else 0,
                             摘要=digest("\n\n".join(group))[:16]))
@@ -157,9 +188,12 @@ def run(root, rewind=False):
         save(file, state)
         bodies.extend(group)
         start = stop+1
+        if answers is not None:
+            print(f"已确认到第{stop}章。", "请准备导出" if start > state["末章"] else "请商定下一批目标")
+            return
     if start > state["末章"]:
-        output = emit(state, bodies, ask("哪两章、什么原句、怎么处理"), ask("一次具体取舍及理由"),
-                      ask("从正文复制体现决定的一句话"))
+        output = emit(state, bodies, read("项目使用", "哪两章、什么原句、怎么处理"), read("取舍", "一次具体取舍及理由"),
+                      read("原句", "从正文复制体现决定的一句话"))
         path = folder / "05-自由创作.md"
         if path.exists():
             path = folder / ("05-自由创作-" + uuid.uuid4().hex[:8] + ".md")
@@ -167,11 +201,13 @@ def run(root, rewind=False):
             out.write(output)
         print("导出完成，核对后复制到作业目录并使用规定的05文件名：", path)
         return
-    goal = ask(f"从第{start}章开始，这批要解决什么冲突")
-    writer = input("本批主笔 苍澜、剑尘、墨言、玄一、云溪，回车选墨言 > ").strip() or "墨言"
+    if answers is not None and int(read("从章", "")) != start:
+        raise ValueError(f"下一批从第{start}章开始")
+    goal = read("目标", f"从第{start}章开始，这批要解决什么冲突")
+    writer = read("写手", "本批主笔 苍澜、剑尘、墨言、玄一、云溪，回车选墨言 > ", "墨言")
     if writer not in WRITERS:
         raise ValueError("请从五位写手中选择")
-    term = ask("输入一个反复出现的人名或物品名，第二批起从旧章查")
+    term = read("回查词", "输入一个反复出现的人名或物品名，第二批起从旧章查")
     if "｜" in term or len(term) > 24:
         raise ValueError("用24字以内的人名或物品名，不要加分隔符")
     packet = handoff(folder, state, bodies, goal, writer, term)
@@ -184,14 +220,38 @@ def run(root, rewind=False):
     save(folder / "接力.json", packet)
     print(f"《{state['书名']}》第{start}至{packet['截止']}章，主笔{writer}，技能", packet["技能"])
     print("旧章命中", [(h["章"], h["原文"][:60]) for h in packet["命中"]])
-    print("已生成 .course/novel/接力.json。请把任务交给助手，读完本批后再运行同一命令。")
+    print("已生成 .course/novel/接力.json。请读任务，等作者选案再逐章写作。")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--recheck", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scene", type=int)
+    parser.add_argument("--term")
+    mode.add_argument("--source", action="store_true")
+    mode.add_argument("--status", action="store_true")
+    mode.add_argument("--reply", action="store_true")
     args = parser.parse_args()
     try:
-        run(ROOT, args.recheck)
+        base = ROOT / ".course"
+        progress = base / "novel" / "进度.json"
+        if args.scene is not None:
+            print(json.dumps(scene(progress.parent, args.scene, args.term), ensure_ascii=False))
+        elif args.source:
+            print(json.dumps(verified_book(base / "library"), ensure_ascii=False))
+        elif args.status:
+            if progress.exists():
+                data = load(progress)
+                print(data["书名"], "已确认", [r["止"] for r in data["确认"]])
+                print("当前任务", data.get("任务", {}).get("章"), "已有正文",
+                      sorted(p.stem for p in progress.parent.glob("*.md") if p.stem.isdigit()))
+            else:
+                print("尚未开书")
+        else:
+            reply = load(base / "作者回复.json") if args.reply else None
+            if args.reply and not isinstance(reply, dict):
+                raise ValueError("回复需要 JSON 对象")
+            run(ROOT, args.recheck, reply)
     except (OSError, ValueError, KeyError, EOFError) as exc:
         parser.exit(1, f"未完成：{exc}。检查第5课个人库、进度和正文文件，再运行同一命令。\n")

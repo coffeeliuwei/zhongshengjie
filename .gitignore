@@ -63,6 +63,7 @@ skills/
 /skills/*
 !/skills/novel/
 /skills/novel/*
+!/skills/novel/course-long.md
 !/skills/novel/short-story.md
 !/skills/novel/novel-*/
 !/skills/novel/novelist-*/

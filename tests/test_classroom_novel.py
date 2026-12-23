@@ -68,3 +68,39 @@ def test_voice_counts_chapters():
     report = scan(chapters)
     assert report["覆盖"]["抹平纸角"] == [1, 2, 3]
     assert report["复现八字串"] and "3章" in advice(chapters)
+
+def test_agent_replies_across_sessions(tmp_path, monkeypatch):
+    monkeypatch.setattr(novel, "verified_book", lambda folder: BOOK)
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("不能等终端输入"))
+    folder = tmp_path / ".course" / "novel"
+    def reply(**fields):
+        novel.run(tmp_path, answers=fields)
+
+    for start in range(1, 31, 5):
+        initial = dict(书名="工具箱", 构思="违规借用", 技法="用动作代替解释") if start == 1 else {}
+        reply(从章=start, 目标="核查钥匙", 写手="剑尘", 回查词="钥匙", **initial)
+        assert novel.load(folder / "接力.json")["章"] == start
+        for n in range(start, start+5):
+            packet = novel.scene(folder, n, "钥匙")
+            assert packet["章"] == n and packet["截止"] == start+4
+            assert packet["技能"] == "novelist-jianchen"
+            assert all(r["章"] < n for r in packet["近期"] + packet["命中"])
+            (folder / f"{n:02}.md").write_text(
+                f"钥匙第{n}次交接。"+chr(0x5000+n)*60, encoding="utf8")
+        reply(确认到=start+4, 决定="保留交接")
+        with pytest.raises(ValueError, match="确认章号"):
+            reply(确认到=start+4, 决定="重复")
+    reply(项目使用="第3章对第26章", 取舍="保留交接", 原句="钥匙第3次交接。")
+    assert not relay_notes((folder / "05-自由创作.md").read_text("utf8"), BOOK)
+
+
+def test_long_course_entry_in_all_clients():
+    root = novel.ROOT
+    for client in (".agents", ".workbuddy", ".codebuddy"):
+        entry = root / client / "skills/zhongshengjie-novel-workflow/SKILL.md"
+        text = entry.read_text(encoding="utf-8-sig")
+        assert "skills/novel/course-long.md" in text
+        assert "独立短篇和 05" not in text
+    protocol = (root / "skills/novel/course-long.md").read_text(encoding="utf8")
+    for flag in ("--status", "--scene", "--reply", "--source", "--recheck"):
+        assert flag in protocol
