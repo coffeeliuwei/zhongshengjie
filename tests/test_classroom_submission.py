@@ -13,7 +13,7 @@ def sample():
              "# 定稿\n## 第一章\n" + "她收起了证件。" * 170 +
              "\n## 第二章\n" + "他发现了折痕。" * 170 +
              "\n## 第三章\n" + "她把证放回去了。" * 150,
-             "# 海边的灯塔\n" + "".join(f"## 第{i}章 海风\n第{i}次值班。" + "守塔人推开了门。" * 9 + "\n" for i in range(1, 31)) +
+             "# 海边的灯塔\n" + "".join(f"## 第{i}章 海风\n第{i}次值班。" + "守塔人推开了门。" * 250 + "\n" for i in range(1, 31)) +
              "\n## 创作记录\n我的构思：最后一班船\n项目使用：写手比较\n我的取舍：保留动作\n作品原句：守塔人推开了门。"]
     return {n: t.encode("utf8") for n, t in zip(z.FILES, parts)}
 
@@ -95,7 +95,7 @@ def test_personal_roundtrip(tmp_path, monkeypatch):
     target = tmp_path / z.FILES[4]
     trace = "\n## 本机接力\n练习库：123456abcdef｜版本：实测｜段号：5\n"
     for first in range(1, 31, 5):
-        bodies = [f"第{i}次值班。" + "守塔人推开了门。" * 9 for i in range(first, first+5)]
+        bodies = [f"第{i}次值班。" + "守塔人推开了门。" * 250 for i in range(first, first+5)]
         stamp = hashlib.sha256("\n\n".join(bodies).encode()).hexdigest()[:16]
         trace += f"第{first}至{first+4}章｜云溪｜回查{int(first > 1)}｜守塔人｜{stamp}｜留住值班记录\n"
     target.write_text(target.read_text(encoding="utf8")+trace, encoding="utf8")
@@ -194,10 +194,19 @@ def test_verify_personal_reads_live_version(tmp_path):
 
 def test_free_chapters():
     def story(n):
-        return ''.join(f'## 第{i}章\n第{i}天的故事。\n' for i in range(1, n+1))
+        return ''.join(f'## 第{i}章\n第{i}天的故事。' + '海'*1500 + '\n' for i in range(1, n+1))
     assert z.original_chapter_notes(story(29))
     assert not z.original_chapter_notes(story(30).replace('第30章', '第三十章'))
     assert not z.original_chapter_notes(story(31))
     assert z.original_chapter_notes(story(30).replace('第12章', '第13章'))
-    assert z.original_chapter_notes(story(30).replace('第20天的故事。', ''))
+    assert z.original_chapter_notes(story(30).replace('第20天的故事。' + '海'*1500, ''))
     assert z.original_chapter_notes(story(30).replace('第20天的故事。', '第21天的故事。'))
+
+
+def test_free_length_is_per_chapter():
+    def story(size):
+        return "".join(f"## 第{i}章 长标题\n" + chr(0x4e00+i)*(size if i == 12 else 1600)
+                       + "，。 \n" for i in range(1, 31))
+    assert not z.original_chapter_notes(story(1500))
+    assert z.original_chapter_notes(story(1499)) == [
+        "05 第12章正文 1499 字，还差 1 字，每章至少 1500 字"]

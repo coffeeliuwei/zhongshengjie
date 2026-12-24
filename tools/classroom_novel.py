@@ -91,8 +91,8 @@ def emit(state, bodies, usage, choice, quote):
     story = "# " + state["书名"] + "\n\n" + "\n\n".join(
         f"## 第{n}章\n\n{body}" for n, body in enumerate(bodies, start))
     notes = original_chapter_notes(story)
-    if notes or len(re.sub(r"[\W_]", "", "".join(bodies))) < 1500:
-        raise ValueError("；".join(notes) or "正文合计还不到1500字")
+    if notes:
+        raise ValueError("；".join(notes))
     if not any(row["回查"] for row in state["确认"]):
         raise ValueError("缺少旧章命中，先回查贯穿全书的线索")
     book = state["书源"]
@@ -185,9 +185,6 @@ def run(root, rewind=False, answers=None):
             issues = original_chapter_notes(temp)
             if issues:
                 raise ValueError("；".join(issues))
-            count = len(re.sub(r"[\W_]", "", "".join(bodies+group)))
-            if count < 1500:
-                raise ValueError(f"目前正文 {count} 字，还差 {1500-count} 字。请补充情节后再确认末批")
         decision = read("决定", "读过这批后，请写你采纳或拒绝哪条建议、理由和下一步后果")
         records.append(dict(起=start, 止=stop, 写手=packet["写手"], 决定=decision,
                             回查词=packet["回查词"], 回查=packet["命中"][0]["章"] if packet["命中"] else 0,

@@ -43,7 +43,7 @@ def test_student_workflow_resume_export_recheck(tmp_path, monkeypatch):
         if i:
             assert batch["命中"] and batch["命中"][0]["章"] >= 41
         for n in range(batch["章"], batch["截止"]+1):
-            (folder/f"{n}.md").write_text(f"第{n}次找手套。" + "她没有下车。"*12, encoding="utf8")
+            (folder/f"{n}.md").write_text(f"第{n}次找手套。" + "她没有下车。"*300, encoding="utf8")
         if i < 5:
             answer(monkeypatch, "保留手套，因为她害怕", "还给谁", "墨言", "手套")
         else:
@@ -86,7 +86,7 @@ def test_agent_replies_across_sessions(tmp_path, monkeypatch):
             assert packet["技能"] == "novelist-jianchen"
             assert all(r["章"] < n for r in packet["近期"] + packet["命中"])
             (folder / f"{n:02}.md").write_text(
-                f"钥匙第{n}次交接。"+chr(0x5000+n)*60, encoding="utf8")
+                f"钥匙第{n}次交接。"+chr(0x5000+n)*1500, encoding="utf8")
         reply(确认到=start+4, 决定="保留交接")
         with pytest.raises(ValueError, match="确认章号"):
             reply(确认到=start+4, 决定="重复")
@@ -112,9 +112,9 @@ def test_last_batch_reports_exact_shortfall(tmp_path):
     novel.save(folder / "进度.json", dict(书名="测试", 起章=1, 末章=30, 确认=[],
                                      任务=dict(截止=30, 命中=[])))
     for n in range(1, 31):
-        size = 47 + (n <= 21)
+        size = 1431 if n == 21 else 1503
         (folder / f"{n:02}.md").write_text(f"{n:02}" + "风" * (size-2), encoding="utf8")
-    with pytest.raises(ValueError, match="1431 字，还差 69 字"):
+    with pytest.raises(ValueError, match="第21章正文 1431 字，还差 69 字"):
         novel.run(tmp_path, answers=dict(确认到=30, 决定="测试"))
     assert not novel.load(folder / "进度.json")["确认"]
 
@@ -127,7 +127,7 @@ def test_export_without_live_database(tmp_path):
     novel.save(library / "personal.json", dict(环境=dict(练习库="a"*12), 自选书=BOOK))
     rows = []
     for n in range(1, 31):
-        body = f"她走过第{n}扇门，" + "雨落在手背上。" * 10
+        body = f"她走过第{n}扇门，" + "雨落在手背上。" * 250
         (folder / f"{n:02}.md").write_text(body, encoding="utf8")
         rows.append(dict(章=n, 决定="保留雨声", 回查=[]))
     rows[-1]["回查"] = [dict(章=1, 原句="她走过第1扇门")]

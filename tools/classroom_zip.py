@@ -43,6 +43,9 @@ def original_chapter_notes(story):
     ids = [number(label) for label in parts[1::2]]
     bodies = [re.sub(r"(?m)^#+.*$|[\W_]", "", part) for part in parts[2::2]]
     notes = []
+    for label, body in zip(parts[1::2], bodies):
+        if len(body) < 1500:
+            notes.append(f"05 第{label}章正文 {len(body)} 字，还差 {1500-len(body)} 字，每章至少 1500 字")
     valid = len(set(body for body in bodies if body))
     if valid < 30:
         notes.append(f"05 自由创作至少 30 章，目前只有 {valid} 章非空且不重复的正文")
@@ -118,8 +121,6 @@ def review(contents):
     if not re.search(r"(?m)^# [^\s#]", story):
         notes.append("05 请用 # 自己的书名 写出作品标题")
     notes.extend(original_chapter_notes(story))
-    if len(clean(story)) < 1500:
-        notes.append("05 自由创作正文至少 1500 字，创作记录不计入")
     if clean(story) and (clean(story) in clean(final) or clean(story) in clean(body)):
         notes.append("05 与命题稿正文重合，请提交另一部原创小说")
     for key in ("我的构思", "项目使用", "我的取舍"):
